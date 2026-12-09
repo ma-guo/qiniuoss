@@ -167,18 +167,24 @@ func regionFromS3Host(host string) string {
 }
 
 // presignGET returns an AWS Signature V4 presigned URL to download key
-// from bucket over the S3-compatible endpoint. ttl is how long it stays
-// valid.
+// from bucket over the S3-compatible endpoint, path-style. ttl is how long
+// it stays valid.
 func presignGET(ep s3Endpoint, accessKey, secretKey, bucket, key string, ttl time.Duration) string {
+	return presignS3(ep.Host, ep.Region, accessKey, secretKey,
+		"/"+uriEncode(bucket, false)+"/"+uriEncode(key, false), ttl)
+}
+
+// presignS3 signs a GET for canonicalURI over host, so a virtual-hosted
+// S3-compatible endpoint (host is bucket.host) signs the same way as a
+// path-style one.
+func presignS3(host, region, accessKey, secretKey, canonicalURI string, ttl time.Duration) string {
 	if ttl <= 0 || ttl > 7*24*time.Hour {
 		ttl = time.Hour
 	}
 	now := time.Now().UTC()
 	amzDate := now.Format("20060102T150405Z")
 	dateStamp := now.Format("20060102")
-	scope := dateStamp + "/" + ep.Region + "/s3/aws4_request"
-
-	canonicalURI := "/" + uriEncode(bucket, false) + "/" + uriEncode(key, false)
+	scope := dateStamp + "/" + region + "/s3/aws4_request"
 
 	params := map[string]string{
 		"X-Amz-Algorithm":     "AWS4-HMAC-SHA256",
@@ -203,7 +209,7 @@ func presignGET(ep s3Endpoint, accessKey, secretKey, bucket, key string, ttl tim
 	}
 	canonicalQuery := qb.String()
 
-	canonicalHeaders := "host:" + ep.Host + "\n"
+	canonicalHeaders := "host:" + host + "\n"
 	signedHeaders := "host"
 	canonicalRequest := strings.Join([]string{
 		"GET", canonicalURI, canonicalQuery, canonicalHeaders, signedHeaders, "UNSIGNED-PAYLOAD",
@@ -214,11 +220,11 @@ func presignGET(ep s3Endpoint, accessKey, secretKey, bucket, key string, ttl tim
 	}, "\n")
 
 	signingKey := hmacSHA256(
-		hmacSHA256(hmacSHA256(hmacSHA256([]byte("AWS4"+secretKey), dateStamp), ep.Region), "s3"),
+		hmacSHA256(hmacSHA256(hmacSHA256([]byte("AWS4"+secretKey), dateStamp), region), "s3"),
 		"aws4_request")
 	signature := hex.EncodeToString(hmacSHA256(signingKey, stringToSign))
 
-	return "https://" + ep.Host + canonicalURI + "?" + canonicalQuery + "&X-Amz-Signature=" + signature
+	return "https://" + host + canonicalURI + "?" + canonicalQuery + "&X-Amz-Signature=" + signature
 }
 
 // uriEncode is AWS's RFC 3986 encoding; with encodeSlash false the "/" of
@@ -244,6 +250,15 @@ func hexSHA256(s string) string {
 	sum := sha256.Sum256([]byte(s))
 	return hex.EncodeToString(sum[:])
 }
+
+func sha256HexBytes(b []byte) string {
+	sum := sha256.Sum256(b)
+	return hex.EncodeToString(sum[:])
+}
+
+// emptyPayloadSHA256 is the hashed empty string, the payload hash of a
+// request without a body.
+var emptyPayloadSHA256 = sha256HexBytes(nil)
 
 func hmacSHA256(key []byte, data string) []byte {
 	h := hmac.New(sha256.New, key)

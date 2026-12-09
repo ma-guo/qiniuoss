@@ -2,27 +2,65 @@ package main
 
 import (
 	"fmt"
-	"os"
-	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
 	"time"
 )
 
-// account is one set of Qiniu credentials, with the CDN domain chosen for
-// each bucket that the app shows previews and download links from.
+// Provider codes for the object-storage backends the app manages: Qiniu
+// Kodo (its own SDK) and the S3-compatible Tencent COS and Alibaba OSS.
+const (
+	providerQiniu   = "qiniu"
+	providerTencent = "tencent"
+	providerAliyun  = "aliyun"
+)
+
+// providerLabel is the translation key of a provider's name; the views
+// pass it through s.t.
+func providerLabel(p string) string {
+	switch p {
+	case providerTencent:
+		return "provider.tencent"
+	case providerAliyun:
+		return "provider.aliyun"
+	default:
+		return "provider.qiniu"
+	}
+}
+
+// providerCode normalizes a stored provider value, defaulting to Qiniu.
+func providerCode(p string) string {
+	switch p {
+	case providerTencent, providerAliyun:
+		return p
+	default:
+		return providerQiniu
+	}
+}
+
+// account is one set of credentials for an object-storage provider, with
+// the CDN domain chosen for each bucket that the app shows previews and
+// download links from.
 type account struct {
-	Name    string            `json:"name"`
-	AK      string            `json:"ak"`
-	SK      string            `json:"sk"`
-	Domains map[string]string `json:"domains,omitempty"`
+	// Provider is qiniu (default when empty), tencent or aliyun.
+	Provider string            `json:"provider,omitempty"`
+	Name     string            `json:"name"`
+	AK       string            `json:"ak"`
+	SK       string            `json:"sk"`
+	Domains  map[string]string `json:"domains,omitempty"`
+	// Region is the S3-compatible region of a Tencent COS or Alibaba OSS
+	// account (e.g. ap-guangzhou / cn-hangzhou); Qiniu derives it instead.
+	Region string `json:"region,omitempty"`
+	// Endpoint overrides the provider's default S3-compatible host; leave
+	// empty to derive it from Region.
+	Endpoint string `json:"endpoint,omitempty"`
 	// S3AccessKey and S3SecretKey are the S3-compatible keys (created in
 	// the Qiniu console) that let objects be read without a bound domain.
 	S3AccessKey string `json:"s3_ak,omitempty"`
 	S3SecretKey string `json:"s3_sk,omitempty"`
-	// S3Endpoint and S3Region override the discovered S3 host; leave empty
-	// to discover them from the bucket's region.
+	// S3Endpoint and S3Region override the discovered Qiniu S3 host; leave
+	// empty to discover them from the bucket's region.
 	S3Endpoint string `json:"s3_endpoint,omitempty"`
 	S3Region   string `json:"s3_region,omitempty"`
 }
@@ -496,46 +534,4 @@ func sortObjects(objs []object) {
 		}
 		return strings.ToLower(a.Key) < strings.ToLower(b.Key)
 	})
-}
-
-// importQshellAccount reads the account qshell stores in ~/.qshell.
-func importQshellAccount() (account, error) {
-	home, err := os.UserHomeDir()
-	if err != nil {
-		return account{}, err
-	}
-	path := filepath.Join(home, ".qshell", "account.json")
-	data, err := os.ReadFile(path)
-	if err != nil {
-		return account{}, err
-	}
-	text := strings.TrimSpace(string(data))
-	// qshell writes "name:ak:sk" on one line.
-	if parts := strings.SplitN(text, ":", 3); len(parts) == 3 {
-		return account{Name: strings.TrimSpace(parts[0]), AK: strings.TrimSpace(parts[1]), SK: strings.TrimSpace(parts[2])}, nil
-	}
-	// Some versions write "Name: x\nAccessKey: y\nSecretKey: z".
-	var a account
-	for _, line := range strings.Split(text, "\n") {
-		k, v, ok := strings.Cut(line, ":")
-		if !ok {
-			continue
-		}
-		v = strings.TrimSpace(v)
-		switch strings.ToLower(strings.TrimSpace(k)) {
-		case "name":
-			a.Name = v
-		case "accesskey":
-			a.AK = v
-		case "secretkey":
-			a.SK = v
-		}
-	}
-	if a.AK == "" || a.SK == "" {
-		return account{}, fmt.Errorf("qshell 账户文件格式无法识别")
-	}
-	if a.Name == "" {
-		a.Name = "qshell"
-	}
-	return a, nil
 }

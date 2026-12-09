@@ -94,21 +94,12 @@ func (q *searchState) selectedCount() int {
 
 func (q *searchState) clearSelected() { q.selected.Set(map[string]bool{}) }
 
-// Storage classes as Qiniu numbers them.
+// Storage classes as Qiniu numbers them; Key indexes the translations.
 var storageTypeNames = []struct {
 	Value int
-	Name  string
+	Key   string
 }{
-	{0, "标准"}, {1, "低频"}, {2, "归档"}, {3, "深度归档"}, {4, "归档直读"},
-}
-
-func storageTypeName(v int) string {
-	for _, t := range storageTypeNames {
-		if t.Value == v {
-			return t.Name
-		}
-	}
-	return itoa(v)
+	{0, "storage.standard"}, {1, "storage.infrequent"}, {2, "storage.archive"}, {3, "storage.deepArchive"}, {4, "storage.archiveDirect"},
 }
 
 func (q *searchState) hasType(v int) bool { return q.types.Get()[v] }
@@ -129,20 +120,6 @@ func (q *searchState) toggleType(v int) {
 }
 
 func (q *searchState) clearTypes() { q.types.Set(map[int]bool{}) }
-
-func (q *searchState) typesLabel() string {
-	m := q.types.Get()
-	names := make([]string, 0, len(m))
-	for _, t := range storageTypeNames {
-		if m[t.Value] {
-			names = append(names, t.Name)
-		}
-	}
-	if len(names) == 0 {
-		return "全部类型"
-	}
-	return strings.Join(names, "、")
-}
 
 // removeKeys drops keys from the results and the selection, after a
 // delete or move took them away.
@@ -330,13 +307,15 @@ type appState struct {
 	pendingTransfer []string
 	pendingDownload []string
 
-	editIdx *core.Signal[int]
-	accName *core.Signal[string]
-	accAK   *core.Signal[string]
-	accSK   *core.Signal[string]
-	accS3AK *core.Signal[string]
-	accS3SK *core.Signal[string]
-	s3cache map[string]s3Endpoint
+	editIdx     *core.Signal[int]
+	accProvider *core.Signal[string]
+	accName     *core.Signal[string]
+	accAK       *core.Signal[string]
+	accSK       *core.Signal[string]
+	accRegion   *core.Signal[string]
+	accEndpoint *core.Signal[string]
+	accS3AK     *core.Signal[string]
+	accS3SK     *core.Signal[string]
 
 	target      *core.Signal[object]
 	renameValue *core.Signal[string]
@@ -364,7 +343,7 @@ type appState struct {
 
 	search *searchState
 
-	client *client
+	client storageClient
 }
 
 func newState(cx *core.Scope) *appState {
@@ -401,12 +380,14 @@ func newState(cx *core.Scope) *appState {
 		showDelete:     core.NewSignal(cx, false),
 		showDownload:   core.NewSignal(cx, false),
 		editIdx:        core.NewSignal(cx, -1),
+		accProvider:    core.NewSignal(cx, providerQiniu),
 		accName:        core.NewSignal(cx, ""),
 		accAK:          core.NewSignal(cx, ""),
 		accSK:          core.NewSignal(cx, ""),
+		accRegion:      core.NewSignal(cx, ""),
+		accEndpoint:    core.NewSignal(cx, ""),
 		accS3AK:        core.NewSignal(cx, ""),
 		accS3SK:        core.NewSignal(cx, ""),
-		s3cache:        map[string]s3Endpoint{},
 		target:         core.NewSignal(cx, object{}),
 		renameValue:    core.NewSignal(cx, ""),
 		copyIsMove:     core.NewSignal(cx, false),
@@ -576,7 +557,7 @@ func (s *appState) current() (account, bool) {
 	return list[i], true
 }
 
-func (s *appState) ensureClient() (*client, account, bool) {
+func (s *appState) ensureClient() (storageClient, account, bool) {
 	a, ok := s.current()
 	if !ok {
 		s.errMsg.Set("请先添加并选择一个账户")
@@ -592,7 +573,7 @@ func (s *appState) refreshBuckets() {
 	a, ok := s.current()
 	if !ok {
 		s.buckets.Set(nil)
-		s.setStatus(s.t("尚未配置账户，请点击左侧“管理账户”。"))
+		s.setStatus(s.t("status.noAccountManage"))
 		return
 	}
 	s.client = newClient(a)
@@ -627,7 +608,6 @@ func (s *appState) refreshBuckets() {
 func (s *appState) switchAccount(idx int) {
 	s.active.Set(idx)
 	s.client = nil
-	s.s3cache = map[string]s3Endpoint{}
 	s.bucket.Set("")
 	s.objects.Set(nil)
 	s.clearSelected()
@@ -794,6 +774,10 @@ func (s *appState) downloadObject(o object) {
 	c := s.client
 	name := o.Name()
 	mime := o.Mime
+	if c == nil {
+		s.errMsg.Set("请先选择账户")
+		return
+	}
 	s.setStatus("正在下载 " + name)
 	go func() {
 		tmp, err := os.CreateTemp("", "qiniu-download-*")
@@ -803,7 +787,7 @@ func (s *appState) downloadObject(o object) {
 		}
 		path := tmp.Name()
 		tmp.Close()
-		if _, err := c.downloadToFile(context.Background(), url, path); err != nil {
+		if _, err := httpDownloadToFile(context.Background(), url, path); err != nil {
 			os.Remove(path)
 			s.sc.Post(func() { s.fail(err) })
 			return
@@ -834,7 +818,7 @@ func (s *appState) requestDownload(keys []string) {
 		}
 	}
 	if len(files) == 0 {
-		s.errMsg.Set(s.t("请先选择要下载的文件"))
+		s.errMsg.Set(s.t("status.selectFileFirst"))
 		return
 	}
 	s.pendingDownload = files
@@ -849,14 +833,14 @@ func (s *appState) downloadKeys(keys []string) {
 		}
 	}
 	if len(files) == 0 {
-		s.errMsg.Set(s.t("请先选择要下载的文件"))
+		s.errMsg.Set(s.t("status.selectFileFirst"))
 		return
 	}
 	if len(files) == 1 {
 		s.downloadObject(object{Key: files[0]})
 		return
 	}
-	s.sc.PickDirectories(core.PickDirectoriesOptions{Title: s.t("选择下载保存的目录")}, func(dirs []core.Directory, err error) {
+	s.sc.PickDirectories(core.PickDirectoriesOptions{Title: s.t("dialog.chooseDownloadDir")}, func(dirs []core.Directory, err error) {
 		if err != nil {
 			s.errMsg.Set(err.Error())
 			return
@@ -900,7 +884,7 @@ func (s *appState) downloadSequentially(keys []string, dir string) {
 	go func() {
 		done := 0
 		for _, it := range items {
-			if _, err := c.downloadToFile(context.Background(), it.url, it.dst); err != nil {
+			if _, err := httpDownloadToFile(context.Background(), it.url, it.dst); err != nil {
 				s.sc.Post(func() { s.fail(err) })
 				return
 			}
@@ -1347,71 +1331,34 @@ func (s *appState) openURLFor(o object) string {
 }
 
 // urlFor returns a URL to read key from bucket: a signed CDN link when a
-// domain is bound, else an S3 presigned link when S3 keys are set.
+// domain is bound, else a presigned S3-compatible link.
 func (s *appState) urlFor(bucket, key string) string {
 	if bucket == "" || key == "" || strings.HasSuffix(key, "/") {
 		return ""
 	}
 	if domain := s.domainFor(bucket); domain != "" && s.client != nil {
-		return s.client.privateURL(domain, key, 0)
-	}
-	return s.s3Presign(bucket, key)
-}
-
-// s3EndpointFor returns the S3 endpoint for bucket, from the account's
-// override or discovered from Qiniu once and cached.
-func (s *appState) s3EndpointFor(a account, bucket string) (s3Endpoint, bool) {
-	if a.S3Endpoint != "" {
-		ep := s3Endpoint{Host: a.S3Endpoint, Region: a.S3Region}
-		if ep.Region == "" {
-			ep.Region = regionFromS3Host(ep.Host)
+		if u := s.client.privateURL(domain, key, 0); u != "" {
+			return u
 		}
-		return ep, true
 	}
-	if ep, ok := s.s3cache[bucket]; ok {
-		return ep, true
+	if s.client == nil {
+		return ""
 	}
-	ep, err := discoverS3(context.Background(), a.AK, a.SK, bucket)
-	if err != nil {
-		return s3Endpoint{}, false
-	}
-	s.s3cache[bucket] = ep
-	return ep, true
+	return s.client.presign(bucket, key, time.Hour)
 }
 
-// s3Presign returns a presigned S3 GET URL for key when the account has
-// S3 keys, else "".
-// previewURLFor returns the URL the preview reads from: always the S3
-// presigned link when S3 keys are set, else the CDN link.
+// previewURLFor returns the URL the preview reads from: the presigned link
+// when there is one, else the CDN link.
 func (s *appState) previewURLFor(o object) string {
 	if o.Dir || o.Key == "" {
 		return ""
 	}
-	if u := s.s3Presign(s.bucket.Get(), o.Key); u != "" {
-		return u
+	if s.client != nil {
+		if u := s.client.presign(s.bucket.Get(), o.Key, time.Hour); u != "" {
+			return u
+		}
 	}
 	return s.openURLFor(o)
-}
-
-func (s *appState) s3Presign(bucket, key string) string {
-	a, ok := s.current()
-	if !ok {
-		return ""
-	}
-	// Fall back to the account's AccessKey / SecretKey when no S3 keys
-	// are set.
-	ak, sk := a.S3AccessKey, a.S3SecretKey
-	if ak == "" || sk == "" {
-		ak, sk = a.AK, a.SK
-	}
-	if ak == "" || sk == "" {
-		return ""
-	}
-	ep, ok := s.s3EndpointFor(a, bucket)
-	if !ok || ep.Host == "" || ep.Region == "" {
-		return ""
-	}
-	return presignGET(ep, ak, sk, bucket, key, time.Hour)
 }
 
 // previewLocalLimit is the size under which a preview downloads the file
@@ -1472,6 +1419,10 @@ func (s *appState) finishPreview(o object, url string) {
 		return
 	}
 	c := s.client
+	if c == nil {
+		s.previewErr.Set("请先选择账户")
+		return
+	}
 	s.previewLoading.Set(true)
 	go func() {
 		tmp, err := os.CreateTemp("", "qiniu-preview-*")
@@ -1481,7 +1432,7 @@ func (s *appState) finishPreview(o object, url string) {
 		}
 		path := tmp.Name()
 		tmp.Close()
-		if _, err := c.downloadToFile(context.Background(), url, path); err != nil {
+		if _, err := httpDownloadToFile(context.Background(), url, path); err != nil {
 			os.Remove(path)
 			s.sc.Post(func() { s.previewLoading.Set(false); s.previewErr.Set(err.Error()) })
 			return
@@ -1523,12 +1474,11 @@ func (s *appState) closePreview() {
 }
 
 func (s *appState) loadPreviewText(url string) {
-	c := s.client
-	if c == nil {
+	if s.client == nil {
 		return
 	}
 	go func() {
-		text, err := c.fetchText(context.Background(), url, 256*1024)
+		text, err := httpFetchText(context.Background(), url, 256*1024)
 		s.sc.Post(func() {
 			if err != nil {
 				s.previewText.Set("加载失败：" + err.Error())

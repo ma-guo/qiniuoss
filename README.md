@@ -1,9 +1,9 @@
-# 七牛文件管理（Qiniu File Manager）
+# OSS 管理（OSS Manager）
 
-基于 [NSGo](https://nsgo.dev/zh/) 与 [qiniu/go-sdk](https://github.com/qiniu/go-sdk) 构建的七牛云对象存储（Kodo）桌面管理工具。
+基于 [NSGo](https://nsgo.dev/zh/) 构建的多云对象存储桌面管理工具，支持 **七牛云 Kodo**、**腾讯云 COS**、**阿里云 OSS**。
 
-- 安装显示名：**七牛OSS**（通过 `locales/en.yaml` 的 `appName` 设置）
-- 窗口标题：七牛文件管理
+- 安装显示名：**OSS 管理**（通过 `locales/en.yaml` 的 `appName` 设置）
+- 窗口标题：OSS 管理
 - 包名 / Bundle ID：`com.maguo.qiniuoss`
 - 产物文件名：`qiniuoss`（`nsgo.yaml` 的 `name`）
 - 支持平台：NSGo 可打包的全部平台（macOS / Windows / Linux / iOS / Android / Web / TUI 等）
@@ -13,10 +13,11 @@
 ## 功能特性
 
 ### 账户与空间
-- 多账户管理；AccessKey / SecretKey 仅保存在本机（应用存储）。
-- 从 qshell 配置一键导入账户。
-- 存储空间（Bucket）列表与切换；自动获取空间绑定的访问域名。
-- **S3 兼容密钥**：可选配置 S3 AccessKey/SecretKey，在没有绑定域名时也能下载/预览（端点由七牛 `uc` 自动发现，可手动覆盖）。
+- 多账户、多平台：添加账户时选择**账户类型**——**七牛云 Kodo / 腾讯云 COS / 阿里云 OSS**；AccessKey / SecretKey 仅保存在本机（应用存储）。
+- 七牛使用官方 SDK；腾讯云 COS 与阿里云 OSS 通过各自的 **S3 兼容接口**（AWS Signature V4，虚拟主机风格寻址）访问。
+- 腾讯云 / 阿里云账户需填写**区域（Region）**（如 `ap-guangzhou` / `cn-hangzhou`），并可覆盖自定义端点。
+- 存储空间（Bucket）列表与切换。
+- **七牛 S3 密钥**：七牛账户可选配置 S3 AccessKey/SecretKey，在没有绑定域名时也能下载/预览（端点由七牛 `uc` 自动发现，可手动覆盖）。
 
 ### 文件浏览
 - 目录 / 文件列表，列：名称、大小、类型、修改时间；按类型显示**彩色图标**。
@@ -93,11 +94,11 @@ Windows / Linux / iOS / Android / Web / TUI 等目标同理，`-target` 传入�
 
 ## 使用说明
 
-1. 打开应用 → 侧栏「账户」→ 填写名称、AccessKey、SecretKey，保存。
-   - 也可点「从 qshell 导入」读取 `~/.qshell/account.json`。
+1. 打开应用 → 侧栏「账户」→ 选择**账户类型**（七牛云 Kodo / 腾讯云 COS / 阿里云 OSS），填写名称、AccessKey、SecretKey，保存。
+   - 腾讯云 / 阿里云：还需填写**区域**（如 `ap-guangzhou` / `cn-hangzhou`），一般无需填自定义端点。
 2. 选择存储空间开始浏览。
-3. **没有绑定域名时**：展开「账户」填入七牛控制台创建的 **S3 密钥**，即可下载/预览（链接为 S3 预签名，默认有效期 1 小时）。
-4. 预览取链接优先使用 S3（若已配置），否则使用绑定域名的私有直链。
+3. **七牛没有绑定域名时**：展开「账户」填入七牛控制台创建的 **S3 密钥**，即可下载/预览（链接为 S3 预签名，默认有效期 1 小时）。
+4. 预览取链接优先使用 S3 预签名（腾讯云 / 阿里云始终用预签名），否则使用绑定域名的私有直链。
 
 > 私有空间的临时链接依赖签名；S3 预签名链接有有效期，过期需重新生成。
 
@@ -119,16 +120,19 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 
 ```
 .
-├── app.go          # 入口、根布局、侧栏、标题栏、调试面板、账户编辑
-├── views.go        # 浏览/搜索视图、文件列表、上传列表、响应式布局
-├── dialogs.go      # 各类对话框（账户、上传、重命名、复制移动、预览、详情、域名、删除）
-├── state.go        # 应用状态、选择/光标、上传队列、搜索扫描、目录树、S3 取链
-├── model.go        # 数据模型、类型识别、过滤与导出、时间/大小解析
-├── qiniu.go        # 七牛 SDK 封装（列桶/列文件/增删改/上传/下载）
-├── s3.go           # S3 兼容端点发现 + AWS SigV4 预签名、管理 API 原始调用（调试）
-├── i18n.go         # 多语言目录与翻译
-├── nsgo.yaml       # 应用名 / id / 目标平台（id: com.maguo.qiniuoss）
-└── assets/         # 应用图标（Icon.png / AppIcon.icns，七牛 logo）
+├── app.go           # 入口、根布局、侧栏、标题栏、调试面板、账户编辑
+├── views.go         # 浏览/搜索视图、文件列表、上传列表、响应式布局
+├── dialogs.go       # 各类对话框（账户、上传、重命名、复制移动、预览、详情、删除）
+├── state.go         # 应用状态、选择/光标、上传队列、搜索扫描、目录树、取链
+├── model.go         # 数据模型、类型识别、过滤与导出、时间/大小解析
+├── storage.go       # 存储后端接口 + 通用下载/读取
+├── qiniu.go         # 七牛 SDK 封装（列桶/列文件/增删改/上传/下载）
+├── s3client.go      # 腾讯云 / 阿里云 S3 兼容客户端（AWS SigV4 请求签名）
+├── s3.go            # 七牛 S3 端点发现 + SigV4 预签名、管理 API 原始调用（调试）
+├── i18n.go          # 多语言加载与翻译（源语言 zh，回退链）
+├── translations/    # 每种语言一个 YAML 文件（en.yaml、ja.yaml…，key 为英文语义）
+├── nsgo.yaml        # 应用名 / id / 目标平台（id: com.maguo.qiniuoss）
+└── assets/          # 应用图标（Icon.png / AppIcon.icns）
 ```
 
 ---
@@ -138,12 +142,14 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 - Go 1.27
 - [NSGo](https://nsgo.dev/zh/)：跨平台 UI（`core` / `ui` / `lucide` 图标）
 - [qiniu/go-sdk/v7](https://github.com/qiniu/go-sdk)：七牛存储 API
-- 自定义 AWS Signature V4 预签名，实现无域名时的 S3 兼容下载
+- 自定义 AWS Signature V4 请求签名与预签名，驱动腾讯云 COS / 阿里云 OSS 的 S3 兼容接口
+- [go.yaml.in/yaml/v3](https://pkg.go.dev/go.yaml.in/yaml/v3)：加载 `translations/*.yaml` 多语言文件
 
 ---
 
 ## 备注
 
 - 七牛已不再为新空间分配测试域名；无域名空间请使用 **S3 密钥**方案或自行绑定域名。
-- 应用图标使用七牛 logo。
+- 应用图标沿用七牛 logo。
 - 密钥仅保存在本机应用存储中，请勿提交到版本库。
+- 腾讯云 / 阿里云走 S3 兼容接口；若某区域或自定义端点行为有差异，可在账户中覆盖端点。

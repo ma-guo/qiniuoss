@@ -4,9 +4,6 @@ import (
 	"bytes"
 	"context"
 	"fmt"
-	"io"
-	"net/http"
-	"os"
 	"strings"
 	"time"
 
@@ -15,31 +12,36 @@ import (
 	"github.com/qiniu/go-sdk/v7/storage"
 )
 
-// client wraps the Qiniu SDK for the operations the file manager uses.
-type client struct {
-	mac *auth.Credentials
-	cfg *storage.Config
-	bm  *storage.BucketManager
-	up  *storage.FormUploader
+// qiniuClient wraps the Qiniu SDK for the operations the file manager
+// uses.
+type qiniuClient struct {
+	acc     account
+	mac     *auth.Credentials
+	cfg     *storage.Config
+	bm      *storage.BucketManager
+	up      *storage.FormUploader
+	s3cache map[string]s3Endpoint
 }
 
-func newClient(a account) *client {
+func newQiniuClient(a account) *qiniuClient {
 	mac := auth.New(a.AK, a.SK)
 	cfg := storage.NewConfig()
 	cfg.UseHTTPS = true
-	return &client{
-		mac: mac,
-		cfg: cfg,
-		bm:  storage.NewBucketManager(mac, cfg),
-		up:  storage.NewFormUploader(cfg),
+	return &qiniuClient{
+		acc:     a,
+		mac:     mac,
+		cfg:     cfg,
+		bm:      storage.NewBucketManager(mac, cfg),
+		up:      storage.NewFormUploader(cfg),
+		s3cache: map[string]s3Endpoint{},
 	}
 }
 
-func (c *client) buckets() ([]string, error) {
+func (c *qiniuClient) buckets() ([]string, error) {
 	return c.bm.Buckets(false)
 }
 
-func (c *client) domains(bucket string) ([]string, error) {
+func (c *qiniuClient) domains(bucket string) ([]string, error) {
 	info, err := c.bm.ListBucketDomains(bucket)
 	if err != nil {
 		return nil, err
@@ -53,7 +55,7 @@ func (c *client) domains(bucket string) ([]string, error) {
 	return out, nil
 }
 
-func (c *client) list(ctx context.Context, bucket, prefix, delimiter, marker string, limit int) ([]object, []string, string, bool, error) {
+func (c *qiniuClient) list(ctx context.Context, bucket, prefix, delimiter, marker string, limit int) ([]object, []string, string, bool, error) {
 	if limit <= 0 || limit > 1000 {
 		limit = 1000
 	}
@@ -111,7 +113,7 @@ func buildObjects(prefix string, items []storage.ListItem, prefixes []string) []
 	return objects
 }
 
-func (c *client) stat(bucket, key string) (object, error) {
+func (c *qiniuClient) stat(bucket, key string) (object, error) {
 	fi, err := c.bm.Stat(bucket, key)
 	if err != nil {
 		return object{}, err
@@ -119,7 +121,7 @@ func (c *client) stat(bucket, key string) (object, error) {
 	return object{Key: key, Size: fi.Fsize, Hash: fi.Hash, Mime: fi.MimeType, PutTime: fi.PutTime, Type: fi.Type, Dir: strings.HasSuffix(key, "/")}, nil
 }
 
-func (c *client) remove(bucket string, keys []string) error {
+func (c *qiniuClient) remove(bucket string, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
@@ -130,15 +132,15 @@ func (c *client) remove(bucket string, keys []string) error {
 	return c.runBatch(ops)
 }
 
-func (c *client) move(srcBucket, srcKey, dstBucket, dstKey string) error {
+func (c *qiniuClient) move(srcBucket, srcKey, dstBucket, dstKey string) error {
 	return c.runBatch([]string{storage.URIMove(srcBucket, srcKey, dstBucket, dstKey, true)})
 }
 
-func (c *client) copy(srcBucket, srcKey, dstBucket, dstKey string) error {
+func (c *qiniuClient) copy(srcBucket, srcKey, dstBucket, dstKey string) error {
 	return c.runBatch([]string{storage.URICopy(srcBucket, srcKey, dstBucket, dstKey, true)})
 }
 
-func (c *client) copyMoveMany(copyOp bool, srcBucket, dstBucket string, keys []string, newKey func(string) string) error {
+func (c *qiniuClient) copyMoveMany(copyOp bool, srcBucket, dstBucket string, keys []string, newKey func(string) string) error {
 	ops := make([]string, 0, len(keys))
 	for _, key := range keys {
 		dst := newKey(key)
@@ -151,7 +153,7 @@ func (c *client) copyMoveMany(copyOp bool, srcBucket, dstBucket string, keys []s
 	return c.runBatch(ops)
 }
 
-func (c *client) runBatch(ops []string) error {
+func (c *qiniuClient) runBatch(ops []string) error {
 	if len(ops) == 0 {
 		return nil
 	}
@@ -181,7 +183,7 @@ func (c *client) runBatch(ops []string) error {
 
 // transferPrefix copies or moves every object under oldPrefix in bucket to
 // newPrefix in dstBucket.
-func (c *client) transferPrefix(ctx context.Context, copyOp bool, bucket, dstBucket, oldPrefix, newPrefix string) (int, error) {
+func (c *qiniuClient) transferPrefix(ctx context.Context, copyOp bool, bucket, dstBucket, oldPrefix, newPrefix string) (int, error) {
 	marker := ""
 	moved := 0
 	for {
@@ -216,13 +218,13 @@ func (c *client) transferPrefix(ctx context.Context, copyOp bool, bucket, dstBuc
 	return moved, nil
 }
 
-func (c *client) movePrefix(ctx context.Context, bucket, oldPrefix, newPrefix string) (int, error) {
+func (c *qiniuClient) movePrefix(ctx context.Context, bucket, oldPrefix, newPrefix string) (int, error) {
 	return c.transferPrefix(ctx, false, bucket, bucket, oldPrefix, newPrefix)
 }
 
 // upload puts f at bucket/key. progress is the SDK's OnProgress: it
 // receives the total file size first, then the bytes uploaded so far.
-func (c *client) upload(ctx context.Context, bucket, key string, f core.File, progress func(fsize, uploaded int64)) error {
+func (c *qiniuClient) upload(ctx context.Context, bucket, key string, f core.File, progress func(fsize, uploaded int64)) error {
 	policy := storage.PutPolicy{Scope: bucket + ":" + key, Expires: 3600}
 	token := policy.UploadToken(c.mac)
 	extra := &storage.PutExtra{MimeType: f.MIME, OnProgress: progress, TryTimes: 3}
@@ -238,7 +240,7 @@ func (c *client) upload(ctx context.Context, bucket, key string, f core.File, pr
 	return c.up.Put(ctx, &ret, token, key, r, f.Size, extra)
 }
 
-func (c *client) makeFolder(ctx context.Context, bucket, key string) error {
+func (c *qiniuClient) makeFolder(ctx context.Context, bucket, key string) error {
 	if !strings.HasSuffix(key, "/") {
 		key += "/"
 	}
@@ -249,7 +251,7 @@ func (c *client) makeFolder(ctx context.Context, bucket, key string) error {
 	return c.up.Put(ctx, &ret, token, key, bytes.NewReader(nil), 0, extra)
 }
 
-func (c *client) privateURL(domain, key string, ttl time.Duration) string {
+func (c *qiniuClient) privateURL(domain, key string, ttl time.Duration) string {
 	if ttl <= 0 {
 		ttl = time.Hour
 	}
@@ -257,50 +259,45 @@ func (c *client) privateURL(domain, key string, ttl time.Duration) string {
 	return storage.MakePrivateURLv2(c.mac, normalizeDomain(domain), key, deadline)
 }
 
-func (c *client) downloadToFile(ctx context.Context, url, path string) (int64, error) {
-	f, err := os.Create(path)
-	if err != nil {
-		return 0, err
+// s3EndpointFor returns the S3-compatible endpoint of a bucket, from the
+// account's override or discovered from Qiniu once and cached.
+func (c *qiniuClient) s3EndpointFor(bucket string) (s3Endpoint, bool) {
+	if c.acc.S3Endpoint != "" {
+		ep := s3Endpoint{Host: c.acc.S3Endpoint, Region: c.acc.S3Region}
+		if ep.Region == "" {
+			ep.Region = regionFromS3Host(ep.Host)
+		}
+		return ep, true
 	}
-	defer f.Close()
-	return c.download(ctx, url, f)
+	if ep, ok := c.s3cache[bucket]; ok {
+		return ep, true
+	}
+	ep, err := discoverS3(context.Background(), c.acc.AK, c.acc.SK, bucket)
+	if err != nil {
+		return s3Endpoint{}, false
+	}
+	c.s3cache[bucket] = ep
+	return ep, true
 }
 
-func (c *client) download(ctx context.Context, url string, w io.Writer) (int64, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return 0, err
+// presign returns a presigned S3 GET URL when the account has usable
+// credentials, else "".
+func (c *qiniuClient) presign(bucket, key string, ttl time.Duration) string {
+	if bucket == "" || key == "" || strings.HasSuffix(key, "/") {
+		return ""
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return 0, err
+	// Fall back to the account's AccessKey / SecretKey when no S3 keys
+	// are set.
+	ak, sk := c.acc.S3AccessKey, c.acc.S3SecretKey
+	if ak == "" || sk == "" {
+		ak, sk = c.acc.AK, c.acc.SK
 	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return 0, fmt.Errorf("下载失败：HTTP %s", resp.Status)
+	if ak == "" || sk == "" {
+		return ""
 	}
-	return io.Copy(w, resp.Body)
-}
-
-func (c *client) fetchText(ctx context.Context, url string, max int64) (string, error) {
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
-	if err != nil {
-		return "", err
+	ep, ok := c.s3EndpointFor(bucket)
+	if !ok || ep.Host == "" || ep.Region == "" {
+		return ""
 	}
-	resp, err := http.DefaultClient.Do(req)
-	if err != nil {
-		return "", err
-	}
-	defer resp.Body.Close()
-	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
-		return "", fmt.Errorf("HTTP %s", resp.Status)
-	}
-	b, err := io.ReadAll(io.LimitReader(resp.Body, max))
-	if err != nil {
-		return "", err
-	}
-	if int64(len(b)) >= max {
-		return string(b) + "\n\n…（内容过长，仅显示前 " + humanSize(max) + "）", nil
-	}
-	return string(b), nil
+	return presignGET(ep, ak, sk, bucket, key, ttl)
 }

@@ -226,6 +226,103 @@ func TestPresignGET(t *testing.T) {
 	}
 }
 
+func TestSignV4AWSVector(t *testing.T) {
+	// AWS's published Signature Version 4 example for S3.
+	headers := map[string]string{
+		"host":                 "examplebucket.s3.amazonaws.com",
+		"range":                "bytes=0-9",
+		"x-amz-content-sha256": emptyPayloadSHA256,
+		"x-amz-date":           "20130524T000000Z",
+	}
+	got := signV4("GET", "/test.txt", "", "us-east-1", "AKIAIOSFODNN7EXAMPLE",
+		"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z", "20130524",
+		emptyPayloadSHA256, headers)
+	if !strings.Contains(got, "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41") {
+		t.Errorf("signV4 = %q", got)
+	}
+	if !strings.Contains(got, "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date") {
+		t.Errorf("signV4 signed headers = %q", got)
+	}
+}
+
+func TestCanonicalQueryString(t *testing.T) {
+	got := canonicalQueryString(map[string]string{"list-type": "2", "prefix": "a b/", "max-keys": "10"})
+	if want := "list-type=2&max-keys=10&prefix=a%20b%2F"; got != want {
+		t.Errorf("canonicalQueryString = %q, want %q", got, want)
+	}
+	if got := canonicalQueryString(nil); got != "" {
+		t.Errorf("canonicalQueryString(nil) = %q, want empty", got)
+	}
+}
+
+func TestRegionFromEndpoint(t *testing.T) {
+	cases := map[string]string{
+		"cos.ap-guangzhou.myqcloud.com":   "ap-guangzhou",
+		"s3.oss-cn-hangzhou.aliyuncs.com": "cn-hangzhou",
+		"example.com":                     "",
+	}
+	for in, want := range cases {
+		if got := regionFromEndpoint(in); got != want {
+			t.Errorf("regionFromEndpoint(%q) = %q, want %q", in, got, want)
+		}
+	}
+}
+
+func TestParseS3Time(t *testing.T) {
+	want := time.Date(2009, 10, 12, 17, 50, 30, 0, time.UTC).Unix() * 10_000_000
+	if got := parseS3Time("2009-10-12T17:50:30.000Z"); got != want {
+		t.Errorf("parseS3Time(RFC3339) = %d, want %d", got, want)
+	}
+	if got := parseS3Time("Wed, 12 Oct 2009 17:50:30 GMT"); got != want {
+		t.Errorf("parseS3Time(RFC1123) = %d, want %d", got, want)
+	}
+	if got := parseS3Time(""); got != 0 {
+		t.Errorf("parseS3Time(empty) = %d, want 0", got)
+	}
+}
+
+func TestNewClientByProvider(t *testing.T) {
+	if c := newClient(account{Provider: providerQiniu}); c == nil {
+		t.Error("qiniu client is nil")
+	} else if _, ok := c.(*qiniuClient); !ok {
+		t.Errorf("qiniu client is %T", c)
+	}
+	c := newClient(account{Provider: providerTencent, Region: "ap-guangzhou"})
+	sc, ok := c.(*s3Client)
+	if !ok {
+		t.Fatalf("tencent client is %T", c)
+	}
+	if sc.host != "cos.ap-guangzhou.myqcloud.com" || sc.region != "ap-guangzhou" {
+		t.Errorf("tencent endpoint = %q region = %q", sc.host, sc.region)
+	}
+	c = newClient(account{Provider: providerAliyun, Region: "cn-hangzhou"})
+	sc, ok = c.(*s3Client)
+	if !ok {
+		t.Fatalf("aliyun client is %T", c)
+	}
+	if sc.host != "s3.oss-cn-hangzhou.aliyuncs.com" || sc.region != "cn-hangzhou" {
+		t.Errorf("aliyun endpoint = %q region = %q", sc.host, sc.region)
+	}
+}
+
+func TestProviderCode(t *testing.T) {
+	cases := map[string]string{
+		"":          providerQiniu,
+		"qiniu":     providerQiniu,
+		"tencent":   providerTencent,
+		"aliyun":    providerAliyun,
+		"something": providerQiniu,
+	}
+	for in, want := range cases {
+		if got := providerCode(in); got != want {
+			t.Errorf("providerCode(%q) = %q, want %q", in, got, want)
+		}
+	}
+	if providerLabel(providerTencent) != "provider.tencent" {
+		t.Errorf("providerLabel(tencent) = %q", providerLabel(providerTencent))
+	}
+}
+
 func TestExtKind(t *testing.T) {
 	cases := map[string]string{
 		"a/photo.PNG": "image",
@@ -413,37 +510,45 @@ func TestNormalizeLang(t *testing.T) {
 }
 
 func TestTranslate(t *testing.T) {
-	if got := translate("zh", "上传"); got != "上传" {
-		t.Errorf("zh passthrough = %q", got)
+	if got := translate("zh", "action.upload"); got != "上传" {
+		t.Errorf("zh action.upload = %q", got)
 	}
-	if got := translate("en", "上传"); got != "Upload" {
-		t.Errorf("en 上传 = %q", got)
+	if got := translate("en", "action.upload"); got != "Upload" {
+		t.Errorf("en action.upload = %q", got)
 	}
-	if got := translate("ja", "上传"); got != "アップロード" {
-		t.Errorf("ja 上传 = %q", got)
+	if got := translate("ja", "action.upload"); got != "アップロード" {
+		t.Errorf("ja action.upload = %q", got)
 	}
-	if got := translate("ar", "上传"); got != "رفع" {
-		t.Errorf("ar 上传 = %q", got)
+	if got := translate("ar", "action.upload"); got != "رفع" {
+		t.Errorf("ar action.upload = %q", got)
 	}
-	if got := translate("en", "不存在的消息"); got != "不存在的消息" {
-		t.Errorf("missing key should fall back, got %q", got)
+	if got := translate("en", "no.such.key"); got != "no.such.key" {
+		t.Errorf("missing key should fall back to the key, got %q", got)
 	}
-	if got := translate("xx", "上传"); got != "上传" {
-		t.Errorf("unknown lang should fall back, got %q", got)
+	if got := translate("xx", "action.upload"); got != "上传" {
+		t.Errorf("unknown lang should fall back to the source, got %q", got)
 	}
 }
 
 func TestCatalogComplete(t *testing.T) {
-	if len(catalog) != 10 {
-		t.Fatalf("catalog has %d languages, want 10", len(catalog))
+	if len(catalog) != len(appLanguages) {
+		t.Fatalf("catalog has %d languages, want %d", len(catalog), len(appLanguages))
 	}
-	for _, e := range translations {
-		if e.zh == "" {
-			t.Fatal("a translation has an empty source")
+	src := catalog[sourceLang]
+	if len(src) == 0 {
+		t.Fatal("source catalog is empty")
+	}
+	for _, l := range appLanguages {
+		m := catalog[l.Tag]
+		if len(m) != len(src) {
+			t.Errorf("language %s has %d messages, want %d", l.Tag, len(m), len(src))
 		}
-		for tag, v := range map[string]string{"en": e.en, "ja": e.ja, "ko": e.ko, "de": e.de, "fr": e.fr, "pt": e.pt, "ru": e.ru, "pl": e.pl, "fa": e.fa, "ar": e.ar} {
-			if v == "" {
-				t.Errorf("missing %s for %q", tag, e.zh)
+		for k, v := range m {
+			if k == "" || v == "" {
+				t.Errorf("%s has an empty key or message", l.Tag)
+			}
+			if _, ok := src[k]; !ok {
+				t.Errorf("%s has key %q not in the source", l.Tag, k)
 			}
 		}
 	}

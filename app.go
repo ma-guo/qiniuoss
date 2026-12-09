@@ -1,5 +1,6 @@
-// Command qiniuoss is a Qiniu (七牛云) object-storage desktop
-// manager built with NSGo.
+// Command qiniuoss is a multi-cloud object-storage desktop manager built
+// with NSGo. It manages Qiniu Kodo (七牛云) through the Qiniu SDK and
+// Tencent COS and Alibaba OSS through their S3-compatible endpoints.
 package main
 
 import (
@@ -25,7 +26,7 @@ func Root(cx *core.Scope) core.Node {
 	// The whole view is built inside a Dynamic, so changing the language
 	// (which every s.t read depends on) rebuilds the labels.
 	return core.Dynamic(func(cx *core.Scope) core.Node {
-		cx.SetTitle(s.t("七牛文件管理"))
+		cx.SetTitle(s.t("app.title"))
 		colors := ui.ColorsOf(cx)
 		return core.View{
 			Style: core.Style{Direction: core.Row, FlexGrow: 1, FlexShrink: 1, Background: colors.Background(),
@@ -67,9 +68,9 @@ func (s *appState) sidebar(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 				ui.IconOf(lucide.HardDrive, 18, colors.Accent),
-				core.Text{Content: s.t("七牛文件管理"), Style: ui.TypeTitle, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: s.t("app.title"), Style: ui.TypeTitle, StyleFunc: ui.Colored(colors.Text)},
 			}},
-			core.Text{Content: s.t("账户"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("nav.account"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Select[int]{
 				OptionsFunc: func() []ui.Option[int] {
 					list := s.accounts.Get()
@@ -77,7 +78,7 @@ func (s *appState) sidebar(cx *core.Scope) core.Node {
 					for i, a := range list {
 						name := a.Name
 						if name == "" {
-							name = s.tf("账户 %d", i+1)
+							name = s.tf("account.name", i+1)
 						}
 						opts = append(opts, ui.Option[int]{Value: i, Label: name})
 					}
@@ -85,14 +86,14 @@ func (s *appState) sidebar(cx *core.Scope) core.Node {
 				},
 				Value:       func() int { return s.active.Get() },
 				OnChange:    func(i int) { s.switchAccount(i) },
-				Placeholder: s.t("选择账户"),
+				Placeholder: s.t("ph.selectAccount"),
 			},
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
-				ui.Button{Flex: 1, Text: s.t("账户"), Icon: lucide.Settings, Variant: ui.ButtonOutline, OnPress: func() { s.openAccountDialog() }},
-				ui.Button{Flex: 1, Text: s.t("刷新"), Icon: lucide.RefreshCw, Variant: ui.ButtonOutline, OnPress: func() { s.refreshBuckets() }},
+				ui.Button{Flex: 1, Text: s.t("nav.account"), Icon: lucide.Settings, Variant: ui.ButtonOutline, OnPress: func() { s.openAccountDialog() }},
+				ui.Button{Flex: 1, Text: s.t("action.refresh"), Icon: lucide.RefreshCw, Variant: ui.ButtonOutline, OnPress: func() { s.refreshBuckets() }},
 			}},
 			core.View{Style: core.Style{Height: core.Pt(1), Background: colors.Border(), Margin: core.Edges{Top: 4, Bottom: 4}}},
-			core.Text{Content: s.t("存储空间"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("nav.buckets"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			s.bucketList(cx),
 		},
 	}
@@ -133,7 +134,7 @@ func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
 	w := cx.Env().Window().Width
 	compact := w < 640
-	langItems := []core.Node{ui.MenuItem{Text: s.t("跟随系统"), Checked: func() bool { return s.langPref.Get() == "" },
+	langItems := []core.Node{ui.MenuItem{Text: s.t("label.followSystem"), Checked: func() bool { return s.langPref.Get() == "" },
 		OnSelect: func() { s.setLangPref("") }}}
 	for _, l := range appLanguages {
 		l := l
@@ -149,26 +150,26 @@ func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 			Padding: pad, BorderWidth: 1, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border()},
 		Children: []core.Node{
 			core.Show{When: isNarrow, Then: func(cx *core.Scope) core.Node {
-				return ui.IconButton{Icon: lucide.List, Label: s.t("菜单"), OnPress: func() { s.showSidebar.Set(true) }}
+				return ui.IconButton{Icon: lucide.List, Label: s.t("action.menu"), OnPress: func() { s.showSidebar.Set(true) }}
 			}, Else: func(cx *core.Scope) core.Node { return core.View{} }},
 			core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
 				ui.Tabs[string]{
 					Variant: ui.TabsSegmented,
 					Equal:   compact,
 					Options: []ui.Option[string]{
-						{Value: "browse", Label: s.t("浏览")},
-						{Value: "search", Label: s.t("高级搜索")},
+						{Value: "browse", Label: s.t("nav.browse")},
+						{Value: "search", Label: s.t("nav.search")},
 					},
 					Value:    func() string { return s.tab.Get() },
 					OnChange: func(v string) { s.tab.Set(v) },
 				},
 			}},
 			ui.Menu{
-				Trigger:   ui.Button{Icon: lucide.Languages, Variant: ui.ButtonGhost, Label: s.t("语言")},
+				Trigger:   ui.Button{Icon: lucide.Languages, Variant: ui.ButtonGhost, Label: s.t("label.language")},
 				Children:  langItems,
 				MaxHeight: 320,
 			},
-			ui.IconButton{Icon: lucide.Bug, Label: s.t("调试面板"), Selected: func() bool { return s.debugOn.Get() },
+			ui.IconButton{Icon: lucide.Bug, Label: s.t("action.debugPanel"), Selected: func() bool { return s.debugOn.Get() },
 				OnPress: func() { s.debugOn.Set(!s.debugOn.Get()) }},
 			core.Show{When: func() bool { return !compact }, Then: func(cx *core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return s.bucket.Get() }, Style: ui.TypeLabel, MaxLines: 1, StyleFunc: ui.Colored(colors.Muted)}
@@ -215,7 +216,7 @@ func (s *appState) errorBanner(cx *core.Scope) core.Node {
 				Children: []core.Node{
 					ui.IconOf(lucide.CircleAlert, 16, colors.Danger),
 					core.Text{ContentFunc: func() string { return s.errMsg.Get() }, Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1}), StyleFunc: ui.Colored(colors.Danger)},
-					ui.IconButton{Icon: lucide.X, Label: s.t("关闭"), OnPress: func() { s.errMsg.Set("") }},
+					ui.IconButton{Icon: lucide.X, Label: s.t("action.close"), OnPress: func() { s.errMsg.Set("") }},
 				},
 			}
 		},
@@ -238,7 +239,7 @@ func (s *appState) statusBar(cx *core.Scope) core.Node {
 				if n == 0 {
 					return ""
 				}
-				return s.tf("已选 %d 项", n)
+				return s.tf("status.selected", n)
 			}, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 		},
 	}
@@ -255,23 +256,23 @@ func (s *appState) debugPanel(cx *core.Scope) core.Node {
 			b.WriteByte('\n')
 		}
 		s.sc.SetClipboard(b.String())
-		s.setStatus(s.t("调试日志已复制到剪贴板"))
+		s.setStatus(s.t("status.debugCopied"))
 	}
 	buttons := []core.Node{
-		ui.Button{Text: s.t("复制"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: copyLog},
-		ui.Button{Text: s.t("清空"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearDebug() }},
+		ui.Button{Text: s.t("action.copy"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: copyLog},
+		ui.Button{Text: s.t("action.clear"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearDebug() }},
 	}
 	if compact {
 		buttons = []core.Node{
-			ui.IconButton{Icon: lucide.Copy, Label: s.t("复制"), OnPress: copyLog},
-			ui.IconButton{Icon: lucide.Eraser, Label: s.t("清空"), OnPress: func() { s.clearDebug() }},
+			ui.IconButton{Icon: lucide.Copy, Label: s.t("action.copy"), OnPress: copyLog},
+			ui.IconButton{Icon: lucide.Eraser, Label: s.t("action.clear"), OnPress: func() { s.clearDebug() }},
 		}
 	}
 	header := append([]core.Node{
-		core.Text{Content: s.t("调试 / API 调用"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+		core.Text{Content: s.t("debug.title"), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 			Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, StyleFunc: ui.Colored(colors.Text)},
 	}, buttons...)
-	header = append(header, ui.IconButton{Icon: lucide.X, Label: s.t("关闭调试"), OnPress: func() { s.debugOn.Set(false) }})
+	header = append(header, ui.IconButton{Icon: lucide.X, Label: s.t("action.closeDebug"), OnPress: func() { s.debugOn.Set(false) }})
 	return core.View{
 		Style: core.Style{Direction: core.Column, Height: core.Pt(220), BorderWidth: 1, Borders: core.Edges{Top: 1},
 			BorderColor: colors.Border(), Background: colors.Field()},
@@ -298,14 +299,22 @@ func (s *appState) openAccountDialog() {
 		}
 		s.loadAccountEditor(i)
 	} else {
-		s.editIdx.Set(-1)
-		s.accName.Set("")
-		s.accAK.Set("")
-		s.accSK.Set("")
-		s.accS3AK.Set("")
-		s.accS3SK.Set("")
+		s.resetAccountEditor()
 	}
 	s.showAccounts.Set(true)
+}
+
+// resetAccountEditor clears the form for a new account.
+func (s *appState) resetAccountEditor() {
+	s.editIdx.Set(-1)
+	s.accProvider.Set(providerQiniu)
+	s.accName.Set("")
+	s.accAK.Set("")
+	s.accSK.Set("")
+	s.accRegion.Set("")
+	s.accEndpoint.Set("")
+	s.accS3AK.Set("")
+	s.accS3SK.Set("")
 }
 
 func (s *appState) loadAccountEditor(i int) {
@@ -315,9 +324,12 @@ func (s *appState) loadAccountEditor(i int) {
 	}
 	a := list[i]
 	s.editIdx.Set(i)
+	s.accProvider.Set(providerCode(a.Provider))
 	s.accName.Set(a.Name)
 	s.accAK.Set(a.AK)
 	s.accSK.Set(a.SK)
+	s.accRegion.Set(a.Region)
+	s.accEndpoint.Set(a.Endpoint)
 	s.accS3AK.Set(a.S3AccessKey)
 	s.accS3SK.Set(a.S3SecretKey)
 }
@@ -327,23 +339,36 @@ func (s *appState) saveAccountEditor() {
 	ak := trimSpace(s.accAK.Get())
 	sk := trimSpace(s.accSK.Get())
 	if ak == "" || sk == "" {
-		s.errMsg.Set(s.t("AccessKey 和 SecretKey 不能为空"))
+		s.errMsg.Set(s.t("error.accessKeyRequired"))
 		return
 	}
 	if name == "" {
-		name = s.t("账户") + " " + itoa(len(s.accounts.Get())+1)
+		name = s.t("nav.account") + " " + itoa(len(s.accounts.Get())+1)
+	}
+	provider := providerCode(s.accProvider.Get())
+	region := trimSpace(s.accRegion.Get())
+	endpoint := trimSpace(s.accEndpoint.Get())
+	if provider != providerQiniu && region == "" && endpoint == "" {
+		s.errMsg.Set(s.t("error.regionRequired"))
+		return
 	}
 	s3ak := trimSpace(s.accS3AK.Get())
 	s3sk := trimSpace(s.accS3SK.Get())
+	if provider != providerQiniu {
+		// S3 keys are Qiniu-specific; COS/OSS sign with the main keys.
+		s3ak, s3sk = "", ""
+	}
 	list := append([]account(nil), s.accounts.GetUntracked()...)
 	i := s.editIdx.Get()
 	if i >= 0 && i < len(list) {
 		domains := list[i].Domains
-		region, endpoint := list[i].S3Region, list[i].S3Endpoint
-		list[i] = account{Name: name, AK: ak, SK: sk, Domains: domains,
-			S3AccessKey: s3ak, S3SecretKey: s3sk, S3Region: region, S3Endpoint: endpoint}
+		s3ep, s3region := list[i].S3Endpoint, list[i].S3Region
+		list[i] = account{Provider: provider, Name: name, AK: ak, SK: sk, Domains: domains,
+			Region: region, Endpoint: endpoint, S3AccessKey: s3ak, S3SecretKey: s3sk,
+			S3Endpoint: s3ep, S3Region: s3region}
 	} else {
-		list = append(list, account{Name: name, AK: ak, SK: sk, S3AccessKey: s3ak, S3SecretKey: s3sk})
+		list = append(list, account{Provider: provider, Name: name, AK: ak, SK: sk,
+			Region: region, Endpoint: endpoint, S3AccessKey: s3ak, S3SecretKey: s3sk})
 		i = len(list) - 1
 	}
 	s.accounts.Set(list)
@@ -353,7 +378,6 @@ func (s *appState) saveAccountEditor() {
 	s.persist()
 	s.showAccounts.Set(false)
 	s.client = nil
-	s.s3cache = map[string]s3Endpoint{}
 	s.bucket.Set("")
 	s.objects.Set(nil)
 	s.refreshBuckets()
@@ -372,28 +396,15 @@ func (s *appState) deleteAccount(i int) {
 	}
 	s.active.Set(active)
 	s.persist()
-	s.loadAccountEditor(active)
 	if active < 0 {
-		s.accName.Set("")
-		s.accAK.Set("")
-		s.accSK.Set("")
+		s.resetAccountEditor()
+	} else {
+		s.loadAccountEditor(active)
 	}
 	s.client = nil
 	s.bucket.Set("")
 	s.objects.Set(nil)
 	s.refreshBuckets()
-}
-
-func (s *appState) importQshell() {
-	a, err := importQshellAccount()
-	if err != nil {
-		s.errMsg.Set(err.Error())
-		return
-	}
-	s.accName.Set(a.Name)
-	s.accAK.Set(a.AK)
-	s.accSK.Set(a.SK)
-	s.setStatus(s.t("已从 qshell 读取账户信息，请保存"))
 }
 
 func trimSpace(s string) string { return strings.TrimSpace(s) }

@@ -60,32 +60,32 @@ func (s *appState) browseToolbar(cx *core.Scope) core.Node {
 
 	var newBtn, upBtn core.Node
 	if compact {
-		newBtn = ui.IconButton{Icon: lucide.FolderPlus, Label: s.t("新建"), OnPress: func() { s.folderName.Set(""); s.showFolder.Set(true) }}
-		upBtn = ui.IconButton{Icon: lucide.Upload, Label: s.t("上传"), Tint: colors.Accent, OnPress: func() { s.beginUpload() }}
+		newBtn = ui.IconButton{Icon: lucide.FolderPlus, Label: s.t("action.new"), OnPress: func() { s.folderName.Set(""); s.showFolder.Set(true) }}
+		upBtn = ui.IconButton{Icon: lucide.Upload, Label: s.t("action.upload"), Tint: colors.Accent, OnPress: func() { s.beginUpload() }}
 	} else {
-		newBtn = ui.Button{Text: s.t("新建"), Icon: lucide.FolderPlus, Variant: ui.ButtonOutline, OnPress: func() { s.folderName.Set(""); s.showFolder.Set(true) }}
-		upBtn = ui.Button{Text: s.t("上传"), Icon: lucide.Upload, Variant: ui.ButtonPrimary, OnPress: func() { s.beginUpload() }}
+		newBtn = ui.Button{Text: s.t("action.new"), Icon: lucide.FolderPlus, Variant: ui.ButtonOutline, OnPress: func() { s.folderName.Set(""); s.showFolder.Set(true) }}
+		upBtn = ui.Button{Text: s.t("action.upload"), Icon: lucide.Upload, Variant: ui.ButtonPrimary, OnPress: func() { s.beginUpload() }}
 	}
 	return core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(8, 12),
 			Wrap: core.Wrap, BorderWidth: 1, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border()},
 		Children: []core.Node{
-			ui.IconButton{Icon: lucide.ArrowLeft, Label: s.t("上一级"), OnPress: func() { s.goUp() }, Disabled: func() bool { return s.prefix.Get() == "" }},
-			ui.IconButton{Icon: lucide.RefreshCw, Label: s.t("刷新"), OnPress: func() { s.loadList(false) }},
+			ui.IconButton{Icon: lucide.ArrowLeft, Label: s.t("action.up"), OnPress: func() { s.goUp() }, Disabled: func() bool { return s.prefix.Get() == "" }},
+			ui.IconButton{Icon: lucide.RefreshCw, Label: s.t("action.refresh"), OnPress: func() { s.loadList(false) }},
 			path,
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.View{Style: core.Style{Width: core.Pt(filterW)}, Children: []core.Node{ui.Input{
 				Value:       func() string { return s.filter.Get() },
 				OnChange:    func(v string) { s.filter.Set(v) },
-				Placeholder: s.t("过滤当前目录…"),
+				Placeholder: s.t("ph.filterDir"),
 			}}},
 			newBtn,
 			upBtn,
 			core.Show{When: func() bool { return len(s.uploads.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
 				if compact {
-					return ui.IconButton{Icon: lucide.Upload, Label: s.tf("上传列表 (%d)", s.activeUploads()), OnPress: func() { s.uploadPanel.Set(true) }}
+					return ui.IconButton{Icon: lucide.Upload, Label: s.tf("uploads.title", s.activeUploads()), OnPress: func() { s.uploadPanel.Set(true) }}
 				}
-				return ui.Button{TextFunc: func() string { return s.tf("上传列表 (%d)", s.activeUploads()) },
+				return ui.Button{TextFunc: func() string { return s.tf("uploads.title", s.activeUploads()) },
 					Icon: lucide.Upload, Variant: ui.ButtonOutline, OnPress: func() { s.uploadPanel.Set(true) }}
 			}, Else: func(*core.Scope) core.Node { return core.View{} }},
 		},
@@ -114,33 +114,33 @@ func (s *appState) selectionBar(cx *core.Scope) core.Node {
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Wrap: core.Wrap, Padding: core.Symmetric(6, 12),
 			Background: ui.Alpha(colors.Accent(), 0.08), BorderWidth: 1, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border()},
 		Children: []core.Node{
-			s.selAction(compact, s.t("预览"), lucide.Eye, ui.ButtonGhost, false, func() bool { return !single() }, func() {
+			s.selAction(compact, s.t("action.preview"), lucide.Eye, ui.ButtonGhost, false, func() bool { return !single() }, func() {
 				if keys := s.activeKeys(); len(keys) == 1 && !strings.HasSuffix(keys[0], "/") {
 					s.previewObject(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("下载"), lucide.Download, ui.ButtonGhost, false, none, func() {
+			s.selAction(compact, s.t("action.download"), lucide.Download, ui.ButtonGhost, false, none, func() {
 				s.requestDownload(s.activeKeys())
 			}),
-			s.selAction(compact, s.t("复制到"), lucide.Copy, ui.ButtonGhost, false, none, func() { s.showCopyMoveSelected(false) }),
-			s.selAction(compact, s.t("移动到"), lucide.ArrowLeftRight, ui.ButtonGhost, false, none, func() { s.showCopyMoveSelected(true) }),
-			s.selAction(compact, s.t("复制链接"), lucide.Link, ui.ButtonGhost, false, func() bool { return !single() }, func() {
+			s.selAction(compact, s.t("action.copyTo"), lucide.Copy, ui.ButtonGhost, false, none, func() { s.showCopyMoveSelected(false) }),
+			s.selAction(compact, s.t("action.moveTo"), lucide.ArrowLeftRight, ui.ButtonGhost, false, none, func() { s.showCopyMoveSelected(true) }),
+			s.selAction(compact, s.t("action.copyLink"), lucide.Link, ui.ButtonGhost, false, func() bool { return !single() }, func() {
 				keys := s.activeKeys()
 				if len(keys) == 1 && !strings.HasSuffix(keys[0], "/") {
 					s.copyLink(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("删除"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(s.activeKeys()) }),
-			ui.IconButton{Icon: lucide.X, Label: s.t("清除选择"), Disabled: none, OnPress: func() { s.clearSelected(); s.cursor.Set("") }},
+			s.selAction(compact, s.t("action.delete"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(s.activeKeys()) }),
+			ui.IconButton{Icon: lucide.X, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { s.clearSelected(); s.cursor.Set("") }},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Text{ContentFunc: func() string {
 				if n := s.selectedCount(); n > 0 {
-					return s.tf("已勾选 %d 项", n)
+					return s.tf("status.checked", n)
 				}
 				if cur := s.cursor.Get(); cur != "" {
 					return baseName(cur)
 				}
-				return s.t("未选择任何项")
+				return s.t("status.noneSelected")
 			}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 				Style:     ui.TypeLabel.Merge(core.Style{FlexShrink: 1, MinWidth: core.Pt(0), TextAlign: core.TextAlignEnd, MaxWidth: core.Pt(360)}),
 				StyleFunc: ui.Colored(colors.Text)},
@@ -162,17 +162,17 @@ func (s *appState) fileList(cx *core.Scope) core.Node {
 						core.Show{When: func() bool { return s.loading.Get() }, Then: func(cx *core.Scope) core.Node {
 							return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
 								ui.Spinner{Size: 16},
-								core.Text{Content: s.t("加载中…"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)},
+								core.Text{Content: s.t("status.loading"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)},
 							}}
 						}, Else: func(cx *core.Scope) core.Node {
 							return core.Text{ContentFunc: func() string {
 								if len(s.accounts.Get()) == 0 {
-									return s.t("尚未配置账户，请点击左侧「账户」添加 AccessKey / SecretKey")
+									return s.t("status.noAccountAdd")
 								}
 								if s.bucket.Get() == "" {
-									return s.t("请选择左侧的存储空间")
+									return s.t("status.chooseBucket")
 								}
-								return s.t("此目录为空")
+								return s.t("status.emptyDir")
 							}, Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 						}}}}
 				},
@@ -189,7 +189,7 @@ func (s *appState) fileList(cx *core.Scope) core.Node {
 							),
 							core.Show{When: func() bool { return s.hasNext.Get() }, Then: func(cx *core.Scope) core.Node {
 								return core.View{Style: core.Style{AlignItems: core.AlignCenter, Padding: core.All(10)}, Children: []core.Node{
-									ui.Button{Text: s.t("加载更多"), Variant: ui.ButtonOutline, BusyLabel: s.t("加载中"),
+									ui.Button{Text: s.t("action.loadMore"), Variant: ui.ButtonOutline, BusyLabel: s.t("status.loadingShort"),
 										Busy: func() bool { return s.loadingMore.Get() }, OnPress: func() { s.loadList(true) }},
 								}}
 							}},
@@ -239,7 +239,7 @@ func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 			checkCell(ui.Checkbox{
 				Checked:       func() bool { return s.allVisibleSelected() },
 				Indeterminate: func() bool { return s.someVisibleSelected() && !s.allVisibleSelected() },
-				Label:         s.t("全选"),
+				Label:         s.t("action.selectAll"),
 				OnChange: func(v bool) {
 					if v {
 						s.selectAllVisible()
@@ -249,11 +249,11 @@ func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 				},
 			}),
 			core.View{Style: core.Style{Width: core.Pt(colIcon), FlexShrink: 0}},
-			core.Text{Content: s.t("名称"), Style: head},
+			core.Text{Content: s.t("label.name"), Style: head},
 			core.View{Style: core.Style{FlexGrow: 1}},
-			headText(s.t("大小"), head, colSize, core.TextAlignEnd),
-			colIf(func() bool { return showTypeCol(cx) }, headText(s.t("类型"), head, colType, 0)),
-			colIf(func() bool { return showTimeCol(cx) }, headText(s.t("修改时间"), head, colTime, 0)),
+			headText(s.t("label.size"), head, colSize, core.TextAlignEnd),
+			colIf(func() bool { return showTypeCol(cx) }, headText(s.t("label.type"), head, colType, 0)),
+			colIf(func() bool { return showTimeCol(cx) }, headText(s.t("label.modified"), head, colTime, 0)),
 			core.View{Style: core.Style{Width: core.Pt(colMenu), FlexShrink: 0}},
 		},
 	}
@@ -274,18 +274,18 @@ func (s *appState) fileRow(cx *core.Scope, o object) core.Node {
 	menu := core.View{
 		Style: core.Style{Width: core.Pt(colMenu), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
 		Children: []core.Node{ui.Menu{
-			Trigger: ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Size: ui.SizeSmall, Label: s.t("更多操作")},
+			Trigger: ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Size: ui.SizeSmall, Label: s.t("action.more")},
 			Children: []core.Node{
-				ui.MenuItem{Text: s.t("打开"), Icon: lucide.FolderOpen, OnSelect: func() { s.activate(o) }},
-				ui.MenuItem{Text: s.t("预览"), Icon: lucide.Eye, OnSelect: func() { s.previewObject(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("详情"), Icon: lucide.Info, OnSelect: func() { s.showDetailsFor(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("下载"), Icon: lucide.Download, OnSelect: func() { s.downloadObject(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("复制链接"), Icon: lucide.Link, OnSelect: func() { s.copyLink(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("在浏览器打开"), Icon: lucide.ExternalLink, OnSelect: func() { s.openInBrowser(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("重命名"), Icon: lucide.Pencil, OnSelect: func() { s.showRenameFor(o) }},
-				ui.MenuItem{Text: s.t("复制到…"), Icon: lucide.Copy, OnSelect: func() { s.showCopyMoveFor(o, false) }},
-				ui.MenuItem{Text: s.t("移动到…"), Icon: lucide.ArrowLeftRight, OnSelect: func() { s.showCopyMoveFor(o, true) }},
-				ui.MenuItem{Text: s.t("删除"), Icon: lucide.Trash, Variant: ui.MenuItemDanger, OnSelect: func() { s.requestDelete([]string{o.Key}) }},
+				ui.MenuItem{Text: s.t("action.open"), Icon: lucide.FolderOpen, OnSelect: func() { s.activate(o) }},
+				ui.MenuItem{Text: s.t("action.preview"), Icon: lucide.Eye, OnSelect: func() { s.previewObject(o) }, Disabled: func() bool { return o.Dir }},
+				ui.MenuItem{Text: s.t("action.details"), Icon: lucide.Info, OnSelect: func() { s.showDetailsFor(o) }, Disabled: func() bool { return o.Dir }},
+				ui.MenuItem{Text: s.t("action.download"), Icon: lucide.Download, OnSelect: func() { s.downloadObject(o) }, Disabled: func() bool { return o.Dir }},
+				ui.MenuItem{Text: s.t("action.copyLink"), Icon: lucide.Link, OnSelect: func() { s.copyLink(o) }, Disabled: func() bool { return o.Dir }},
+				ui.MenuItem{Text: s.t("action.openInBrowser"), Icon: lucide.ExternalLink, OnSelect: func() { s.openInBrowser(o) }, Disabled: func() bool { return o.Dir }},
+				ui.MenuItem{Text: s.t("action.rename"), Icon: lucide.Pencil, OnSelect: func() { s.showRenameFor(o) }},
+				ui.MenuItem{Text: s.t("action.copyToMenu"), Icon: lucide.Copy, OnSelect: func() { s.showCopyMoveFor(o, false) }},
+				ui.MenuItem{Text: s.t("action.moveToMenu"), Icon: lucide.ArrowLeftRight, OnSelect: func() { s.showCopyMoveFor(o, true) }},
+				ui.MenuItem{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.MenuItemDanger, OnSelect: func() { s.requestDelete([]string{o.Key}) }},
 			},
 		}},
 	}
@@ -521,11 +521,11 @@ func (s *appState) searchTypesLabel() string {
 	names := make([]string, 0, len(m))
 	for _, t := range storageTypeNames {
 		if m[t.Value] {
-			names = append(names, s.t(t.Name))
+			names = append(names, s.t(t.Key))
 		}
 	}
 	if len(names) == 0 {
-		return s.t("全部类型")
+		return s.t("label.allTypes")
 	}
 	return strings.Join(names, "、")
 }
@@ -552,7 +552,7 @@ func (s *appState) searchSelectionBar(cx *core.Scope) core.Node {
 			ui.Checkbox{
 				Checked:       func() bool { return q.allSelected() },
 				Indeterminate: func() bool { return q.someSelected() && !q.allSelected() },
-				Text:          s.t("全选"),
+				Text:          s.t("action.selectAll"),
 				OnChange: func(v bool) {
 					if v {
 						q.selectAll()
@@ -561,32 +561,32 @@ func (s *appState) searchSelectionBar(cx *core.Scope) core.Node {
 					}
 				},
 			},
-			s.selAction(compact, s.t("预览"), lucide.Eye, ui.ButtonGhost, false, func() bool { return !single() }, func() {
+			s.selAction(compact, s.t("action.preview"), lucide.Eye, ui.ButtonGhost, false, func() bool { return !single() }, func() {
 				if keys := q.activeKeys(); len(keys) == 1 {
 					s.previewObject(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("下载"), lucide.Download, ui.ButtonGhost, false, none, func() {
+			s.selAction(compact, s.t("action.download"), lucide.Download, ui.ButtonGhost, false, none, func() {
 				s.requestDownload(q.activeKeys())
 			}),
-			s.selAction(compact, s.t("复制到"), lucide.Copy, ui.ButtonGhost, false, none, func() { s.showCopyMoveKeys(q.activeKeys(), false) }),
-			s.selAction(compact, s.t("移动到"), lucide.ArrowLeftRight, ui.ButtonGhost, false, none, func() { s.showCopyMoveKeys(q.activeKeys(), true) }),
-			s.selAction(compact, s.t("复制链接"), lucide.Link, ui.ButtonGhost, false, func() bool { return !single() }, func() {
+			s.selAction(compact, s.t("action.copyTo"), lucide.Copy, ui.ButtonGhost, false, none, func() { s.showCopyMoveKeys(q.activeKeys(), false) }),
+			s.selAction(compact, s.t("action.moveTo"), lucide.ArrowLeftRight, ui.ButtonGhost, false, none, func() { s.showCopyMoveKeys(q.activeKeys(), true) }),
+			s.selAction(compact, s.t("action.copyLink"), lucide.Link, ui.ButtonGhost, false, func() bool { return !single() }, func() {
 				if keys := q.activeKeys(); len(keys) == 1 {
 					s.copyLink(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("删除"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(q.activeKeys()) }),
-			ui.IconButton{Icon: lucide.X, Label: s.t("清除选择"), Disabled: none, OnPress: func() { q.clearSelected(); q.cursor.Set("") }},
+			s.selAction(compact, s.t("action.delete"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(q.activeKeys()) }),
+			ui.IconButton{Icon: lucide.X, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { q.clearSelected(); q.cursor.Set("") }},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Text{ContentFunc: func() string {
 				if n := q.selectedCount(); n > 0 {
-					return s.tf("已勾选 %d 项", n)
+					return s.tf("status.checked", n)
 				}
 				if cur := q.cursor.Get(); cur != "" {
 					return baseName(cur)
 				}
-				return s.t("未选择任何项")
+				return s.t("status.noneSelected")
 			}, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
 				Style:     ui.TypeLabel.Merge(core.Style{FlexShrink: 1, MinWidth: core.Pt(0), TextAlign: core.TextAlignEnd, MaxWidth: core.Pt(360)}),
 				StyleFunc: ui.Colored(colors.Text)},
@@ -606,18 +606,18 @@ func (s *appState) searchForm(cx *core.Scope) core.Node {
 	textInput := func(sig *core.Signal[string], placeholder string) core.Node {
 		return ui.Input{Value: func() string { return sig.Get() }, OnChange: func(v string) { sig.Set(v) }, Placeholder: placeholder}
 	}
-	typeItems := []core.Node{ui.MenuItem{Text: s.t("全部类型（清除）"), OnSelect: func() { q.clearTypes() }}}
+	typeItems := []core.Node{ui.MenuItem{Text: s.t("action.clearTypes"), OnSelect: func() { q.clearTypes() }}}
 	for _, st := range storageTypeNames {
 		st := st
 		typeItems = append(typeItems, ui.MenuItem{
-			Text:            s.tf("%s（%d）", s.t(st.Name), st.Value),
+			Text:            s.tf("types.item", s.t(st.Key), st.Value),
 			NoCloseOnSelect: true,
 			Checked:         func() bool { return q.hasType(st.Value) },
 			OnSelect:        func() { q.toggleType(st.Value) },
 		})
 	}
 	typeMenu := ui.Menu{
-		Trigger: ui.Button{Label: s.t("存储类型")},
+		Trigger: ui.Button{Label: s.t("label.storageClass")},
 		Face: core.View{
 			Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 6, Width: core.Pct(100),
 				Height: core.Pt(ui.SizeSmall.Height()), Padding: core.Symmetric(0, 10), BorderWidth: 1,
@@ -640,14 +640,14 @@ func (s *appState) searchForm(cx *core.Scope) core.Node {
 			st.Wrap = core.Wrap
 		}
 		return core.View{Style: st, Children: []core.Node{
-			field(s.t("前缀 Prefix"), textInput(q.prefix, "images/2024/"), 110),
-			field(s.t("后缀 Suffixes"), textInput(q.suffixes, "png,jpg,gif"), 110),
-			field(s.t("MIME 类型"), textInput(q.mimes, "image/*,text/*"), 110),
-			field(s.t("存储类型"), typeMenu, 220),
-			field(s.t("最小大小"), textInput(q.minSize, "10K"), 120),
-			field(s.t("最大大小"), textInput(q.maxSize, "5M"), 120),
-			field(s.t("起始时间"), textInput(q.start, "2024-01-01 00:00:00"), 200),
-			field(s.t("结束时间"), textInput(q.end, "2024-12-31 23:59:59"), 200),
+			field(s.t("label.prefix"), textInput(q.prefix, "images/2024/"), 110),
+			field(s.t("label.suffixes"), textInput(q.suffixes, "png,jpg,gif"), 110),
+			field(s.t("label.mime"), textInput(q.mimes, "image/*,text/*"), 110),
+			field(s.t("label.storageClass"), typeMenu, 220),
+			field(s.t("label.minSize"), textInput(q.minSize, "10K"), 120),
+			field(s.t("label.maxSize"), textInput(q.maxSize, "5M"), 120),
+			field(s.t("label.startTime"), textInput(q.start, "2024-01-01 00:00:00"), 200),
+			field(s.t("label.endTime"), textInput(q.end, "2024-12-31 23:59:59"), 200),
 		}}
 	}
 	return core.View{
@@ -655,14 +655,14 @@ func (s *appState) searchForm(cx *core.Scope) core.Node {
 			BorderWidth: 1, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border()},
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
-				core.Text{Content: s.t("高级搜索（对齐 qshell listbucket2）"), Style: ui.TypeTitle, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: s.t("search.title"), Style: ui.TypeTitle, StyleFunc: ui.Colored(colors.Text)},
 				core.View{Style: core.Style{FlexGrow: 1}},
 				ui.IconButton{Icon: func() *core.SVG {
 					if q.collapsed.Get() {
 						return lucide.ChevronDown()
 					}
 					return lucide.ChevronUp()
-				}, Label: s.t("展开/折叠"), OnPress: func() { q.collapsed.Set(!q.collapsed.Get()) }},
+				}, Label: s.t("action.expandCollapse"), OnPress: func() { q.collapsed.Set(!q.collapsed.Get()) }},
 			}},
 			core.Show{When: func() bool { return !q.collapsed.Get() }, Then: func(cx *core.Scope) core.Node {
 				return fieldsRow(true)
@@ -674,23 +674,23 @@ func (s *appState) searchForm(cx *core.Scope) core.Node {
 			}},
 			core.Show{When: func() bool { return !q.collapsed.Get() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 16, Wrap: core.Wrap}, Children: []core.Node{
-					ui.Checkbox{Text: s.t("包含目录"), Checked: func() bool { return q.includeDirs.Get() }, OnChange: func(v bool) { q.includeDirs.Set(v) }},
-					ui.Checkbox{Text: s.t("可读大小"), Checked: func() bool { return q.readable.Get() }, OnChange: func(v bool) { q.readable.Set(v) }},
-					ui.Checkbox{Text: s.t("导出含表头"), Checked: func() bool { return q.header.Get() }, OnChange: func(v bool) { q.header.Set(v) }},
+					ui.Checkbox{Text: s.t("label.includeDirs"), Checked: func() bool { return q.includeDirs.Get() }, OnChange: func(v bool) { q.includeDirs.Set(v) }},
+					ui.Checkbox{Text: s.t("label.readableSize"), Checked: func() bool { return q.readable.Get() }, OnChange: func(v bool) { q.readable.Set(v) }},
+					ui.Checkbox{Text: s.t("label.exportHeader"), Checked: func() bool { return q.header.Get() }, OnChange: func(v bool) { q.header.Set(v) }},
 					core.View{Style: core.Style{Width: core.Pt(160)}, Children: []core.Node{ui.Select[string]{
-						Options:  []ui.Option[string]{{Value: "tab", Label: s.t("制表符分隔")}, {Value: "comma", Label: s.t("逗号分隔")}},
+						Options:  []ui.Option[string]{{Value: "tab", Label: s.t("label.tabSep")}, {Value: "comma", Label: s.t("label.commaSep")}},
 						Value:    func() string { return q.sep.Get() },
 						OnChange: func(v string) { q.sep.Set(v) },
 					}}},
 				}}
 			}, Else: func(*core.Scope) core.Node { return core.View{} }},
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 10}, Children: []core.Node{
-				ui.Button{Text: s.t("开始搜索"), Icon: lucide.Search, Variant: ui.ButtonPrimary, OnPress: func() { s.runSearch() },
-					Busy: func() bool { return q.scanning.Get() }, BusyLabel: s.t("扫描中")},
-				ui.Button{Text: s.t("停止"), Icon: lucide.X, Variant: ui.ButtonOutline, OnPress: func() { s.runSearch() }, Disabled: func() bool { return !q.scanning.Get() }},
-				ui.Button{Text: s.t("导出结果"), Icon: lucide.Save, Variant: ui.ButtonOutline, OnPress: func() { s.exportResults() }},
+				ui.Button{Text: s.t("action.startSearch"), Icon: lucide.Search, Variant: ui.ButtonPrimary, OnPress: func() { s.runSearch() },
+					Busy: func() bool { return q.scanning.Get() }, BusyLabel: s.t("status.scanningShort")},
+				ui.Button{Text: s.t("action.stop"), Icon: lucide.X, Variant: ui.ButtonOutline, OnPress: func() { s.runSearch() }, Disabled: func() bool { return !q.scanning.Get() }},
+				ui.Button{Text: s.t("action.exportResults"), Icon: lucide.Save, Variant: ui.ButtonOutline, OnPress: func() { s.exportResults() }},
 				core.Text{ContentFunc: func() string {
-					return s.tf("已扫描 %d 项，匹配 %d 项", q.scanned.Get(), len(q.results.Get()))
+					return s.tf("status.scanResult", q.scanned.Get(), len(q.results.Get()))
 				}, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			}},
 			core.Show{When: func() bool { return q.errMsg.Get() != "" }, Then: func(cx *core.Scope) core.Node {
@@ -711,9 +711,9 @@ func (s *appState) searchResults(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{FlexGrow: 1, AlignItems: core.AlignCenter, JustifyContent: core.JustifyCenter, MinHeight: core.Pt(160)},
 					Children: []core.Node{core.Text{ContentFunc: func() string {
 						if q.scanning.Get() {
-							return s.t("扫描中…")
+							return s.t("status.scanning")
 						}
-						return s.t("设置条件后点击“开始搜索”")
+						return s.t("status.searchHint")
 					}, Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}}}
 			},
 			Else: func(cx *core.Scope) core.Node {
@@ -776,12 +776,12 @@ func (s *appState) uploadPanelView(cx *core.Scope) core.Node {
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(4, 10)}, Children: []core.Node{
 				core.Text{ContentFunc: func() string {
-					return s.tf("上传列表（%d 个，进行中 %d）", len(s.uploads.Get()), s.activeUploads())
+					return s.tf("uploads.titleLong", len(s.uploads.Get()), s.activeUploads())
 				}, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Text)},
 				core.View{Style: core.Style{FlexGrow: 1}},
-				ui.Button{Text: s.t("清除已完成"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearFinishedUploads() }},
-				ui.Button{Text: s.t("全部清除"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearUploads() }},
-				ui.IconButton{Icon: lucide.X, Label: s.t("收起"), OnPress: func() { s.uploadPanel.Set(false) }},
+				ui.Button{Text: s.t("action.clearFinished"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearFinishedUploads() }},
+				ui.Button{Text: s.t("action.clearAll"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearUploads() }},
+				ui.IconButton{Icon: lucide.X, Label: s.t("action.collapse"), OnPress: func() { s.uploadPanel.Set(false) }},
 			}},
 			core.Scroll{Style: core.Style{FlexGrow: 1, Padding: core.All(8)}, Children: []core.Node{core.Each(
 				func() []uploadTask { return s.uploads.Get() },
@@ -824,16 +824,16 @@ func (s *appState) uploadRow(row *core.Scope, get func() uploadTask) core.Node {
 		t := get()
 		switch t.State {
 		case "完成":
-			return "✓ " + s.t("完成")
+			return "✓ " + s.t("upload.done")
 		case "失败":
 			if t.Error != "" {
-				return "✗ " + s.t("失败") + "：" + t.Error
+				return "✗ " + s.t("upload.failed") + "：" + t.Error
 			}
-			return "✗ " + s.t("失败")
+			return "✗ " + s.t("upload.failed")
 		case "上传中":
 			return fmt.Sprintf("%s / %s", humanSize(t.Done), humanSize(t.Total))
 		default:
-			return s.t("等待")
+			return s.t("upload.waiting")
 		}
 	}
 	cell := func(content func() string, width core.Points) core.Node {

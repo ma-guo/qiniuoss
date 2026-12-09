@@ -54,12 +54,13 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 			core.Text{Content: label, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)}, in,
 		}}
 	}
+	isQiniu := func() bool { return providerCode(s.accProvider.Get()) == providerQiniu }
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("账户管理"), Description: s.t("配置七牛 AccessKey / SecretKey，密钥仅保存在本机。"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.accounts"), Description: s.t("dialog.accountsDesc"),
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Column, Gap: 6}, Children: []core.Node{
-				core.Text{Content: s.t("已有账户"), Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
+				core.Text{Content: s.t("label.existingAccounts"), Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
 				core.Each(
 					func() []account { return s.accounts.Get() },
 					func(a account) string { return a.Name + "|" + a.AK },
@@ -68,46 +69,57 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 						i := index()
 						name := a.Name
 						if name == "" {
-							name = s.tf("账户 %d", i+1)
+							name = s.tf("account.name", i+1)
 						}
 						return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(6, 8),
 							CornerRadius: ui.RadiusControl, BorderWidth: 1, BorderColor: ui.ColorsOf(row).Border()},
 							Children: []core.Node{
 								core.Text{Content: name, Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1})},
+								core.Text{Content: s.t(providerLabel(a.Provider)), Style: ui.TypeCaption, StyleFunc: ui.Colored(ui.ColorsOf(row).Muted)},
 								core.Text{Content: maskKey(a.AK), Style: ui.TypeCaption, StyleFunc: ui.Colored(ui.ColorsOf(row).Muted)},
-								ui.Button{Text: s.t("使用"), Variant: ui.ButtonOutline, OnPress: func() { s.switchAccount(i); s.loadAccountEditor(i) }},
-								ui.IconButton{Icon: lucide.Trash, Label: "删除", OnPress: func() { s.deleteAccount(i) }},
+								ui.Button{Text: s.t("action.use"), Variant: ui.ButtonOutline, OnPress: func() { s.switchAccount(i); s.loadAccountEditor(i) }},
+								ui.IconButton{Icon: lucide.Trash, Label: s.t("action.delete"), OnPress: func() { s.deleteAccount(i) }},
 							}}
 					},
 				),
 			}},
 			core.View{Style: core.Style{Height: core.Pt(1), Background: colors.Border()}},
-			field("名称", ui.Input{Value: func() string { return s.accName.Get() }, OnChange: func(v string) { s.accName.Set(v) }, Placeholder: s.t("例如：生产环境")}),
+			field(s.t("label.accountType"), ui.Select[string]{
+				Options: []ui.Option[string]{
+					{Value: providerQiniu, Label: s.t(providerLabel(providerQiniu))},
+					{Value: providerTencent, Label: s.t(providerLabel(providerTencent))},
+					{Value: providerAliyun, Label: s.t(providerLabel(providerAliyun))},
+				},
+				Value:    func() string { return providerCode(s.accProvider.Get()) },
+				OnChange: func(v string) { s.accProvider.Set(v) },
+			}),
+			field(s.t("label.name"), ui.Input{Value: func() string { return s.accName.Get() }, OnChange: func(v string) { s.accName.Set(v) }, Placeholder: s.t("ph.accountName")}),
 			field("AccessKey", ui.Input{Value: func() string { return s.accAK.Get() }, OnChange: func(v string) { s.accAK.Set(v) }, Placeholder: "AK"}),
 			field("SecretKey", ui.Input{Value: func() string { return s.accSK.Get() }, OnChange: func(v string) { s.accSK.Set(v) }, Masked: true, Placeholder: "SK"}),
-			ui.Collapsible{
-				Open:         func() bool { return s.showS3.Get() },
-				OnOpenChange: func(open bool) { s.showS3.Set(open) },
-				Text:         s.t("S3 密钥（可选，用于没有绑定域名时下载/预览）"),
-				Content: core.View{Style: core.Style{Direction: core.Column, Gap: 8, Margin: core.Edges{Top: 6}}, Children: []core.Node{
-					core.Text{Content: s.t("留空时使用上面的 AccessKey / SecretKey 进行 S3 签名。"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
-					field("S3 AccessKey", ui.Input{Value: func() string { return s.accS3AK.Get() }, OnChange: func(v string) { s.accS3AK.Set(v) }, Placeholder: s.t("控制台创建的 S3 AccessKey")}),
-					field("S3 SecretKey", ui.Input{Value: func() string { return s.accS3SK.Get() }, OnChange: func(v string) { s.accS3SK.Set(v) }, Masked: true, Placeholder: "S3 SecretKey"}),
-				}},
-			},
-			core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
-				ui.Button{Text: s.t("从 qshell 导入"), Icon: lucide.Download, Variant: ui.ButtonOutline, OnPress: func() { s.importQshell() }},
-				ui.Button{Text: "新建", Icon: lucide.File, Variant: ui.ButtonGhost, OnPress: func() {
-					s.editIdx.Set(-1)
-					s.accName.Set("")
-					s.accAK.Set("")
-					s.accSK.Set("")
-					s.accS3AK.Set("")
-					s.accS3SK.Set("")
-				}},
+			core.Show{When: func() bool { return !isQiniu() }, Then: func(cx *core.Scope) core.Node {
+				return core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
+					core.Text{Content: s.t("hint.s3Compatible"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+					field(s.t("label.region"), ui.Input{Value: func() string { return s.accRegion.Get() }, OnChange: func(v string) { s.accRegion.Set(v) }, Placeholder: "ap-guangzhou / cn-hangzhou"}),
+					field(s.t("label.customEndpoint"), ui.Input{Value: func() string { return s.accEndpoint.Get() }, OnChange: func(v string) { s.accEndpoint.Set(v) }, Placeholder: "cos.<region>.myqcloud.com"}),
+				}}
+			}, Else: func(*core.Scope) core.Node { return core.View{} }},
+			core.Show{When: isQiniu, Then: func(cx *core.Scope) core.Node {
+				return ui.Collapsible{
+					Open:         func() bool { return s.showS3.Get() },
+					OnOpenChange: func(open bool) { s.showS3.Set(open) },
+					Text:         s.t("label.s3Keys"),
+					Content: core.View{Style: core.Style{Direction: core.Column, Gap: 8, Margin: core.Edges{Top: 6}}, Children: []core.Node{
+						core.Text{Content: s.t("hint.s3Sign"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+						field("S3 AccessKey", ui.Input{Value: func() string { return s.accS3AK.Get() }, OnChange: func(v string) { s.accS3AK.Set(v) }, Placeholder: s.t("ph.s3AccessKey")}),
+						field("S3 SecretKey", ui.Input{Value: func() string { return s.accS3SK.Get() }, OnChange: func(v string) { s.accS3SK.Set(v) }, Masked: true, Placeholder: "S3 SecretKey"}),
+					}},
+				}
+			}, Else: func(*core.Scope) core.Node { return core.View{} }},
+			core.View{Style: core.Style{Direction: core.Row, Gap: 8, JustifyContent: core.JustifyEnd}, Children: []core.Node{
+				ui.Button{Text: s.t("action.new"), Icon: lucide.File, Variant: ui.ButtonGhost, OnPress: func() { s.resetAccountEditor() }},
 			}},
 		},
-		Footer: footer(close, s.t("关闭"), ui.Button{Text: s.t("保存"), Icon: lucide.Save, Variant: ui.ButtonPrimary, OnPress: func() { s.saveAccountEditor() }}),
+		Footer: footer(close, s.t("action.close"), ui.Button{Text: s.t("action.save"), Icon: lucide.Save, Variant: ui.ButtonPrimary, OnPress: func() { s.saveAccountEditor() }}),
 	}
 }
 
@@ -119,7 +131,7 @@ func maskKey(k string) string {
 }
 
 func (s *appState) folderDialog(cx *core.Scope) core.Node {
-	return s.simpleInputDialog(cx, s.showFolder, s.t("新建文件夹"), s.t("文件夹名称"), s.folderName, func() { s.makeFolder(s.folderName.Get()) })
+	return s.simpleInputDialog(cx, s.showFolder, s.t("dialog.newFolder"), s.t("label.folderName"), s.folderName, func() { s.makeFolder(s.folderName.Get()) })
 }
 
 func (s *appState) simpleInputDialog(cx *core.Scope, openSig *core.Signal[bool], title, label string, value *core.Signal[string], confirm func()) core.Node {
@@ -132,7 +144,7 @@ func (s *appState) simpleInputDialog(cx *core.Scope, openSig *core.Signal[bool],
 			core.Text{Content: label, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return value.Get() }, OnChange: func(v string) { value.Set(v) }, OnSubmit: func(string) { confirm() }, AutoFocus: true},
 		},
-		Footer: footer(func() { openSig.Set(false) }, s.t("取消"), ui.Button{Text: s.t("确定"), Variant: ui.ButtonPrimary, OnPress: confirm}),
+		Footer: footer(func() { openSig.Set(false) }, s.t("action.cancel"), ui.Button{Text: s.t("action.ok"), Variant: ui.ButtonPrimary, OnPress: confirm}),
 	}
 }
 
@@ -141,14 +153,14 @@ func (s *appState) renameDialog(cx *core.Scope) core.Node {
 	open, onChange := bind(s.showRename)
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("重命名"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("action.rename"),
 		DescriptionFunc: func() string { return s.target.Get().Key },
 		Children: []core.Node{
-			core.Text{Content: s.t("新名称"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("label.newName"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return s.renameValue.Get() }, OnChange: func(v string) { s.renameValue.Set(v) },
 				OnSubmit: func(string) { s.applyRename() }, AutoFocus: true},
 		},
-		Footer: footer(func() { s.showRename.Set(false) }, s.t("取消"), ui.Button{Text: s.t("重命名"), Variant: ui.ButtonPrimary, OnPress: func() { s.applyRename() }}),
+		Footer: footer(func() { s.showRename.Set(false) }, s.t("action.cancel"), ui.Button{Text: s.t("action.rename"), Variant: ui.ButtonPrimary, OnPress: func() { s.applyRename() }}),
 	}
 }
 
@@ -168,19 +180,19 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 		NoCloseOnBackdropPress: true,
 		TitleFunc: func() string {
 			if s.copyIsMove.Get() {
-				return s.t("移动到")
+				return s.t("action.moveTo")
 			}
-			return s.t("复制到")
+			return s.t("action.copyTo")
 		},
 		DescriptionFunc: func() string {
 			n := len(s.pendingTransfer)
 			if n <= 1 {
 				return s.target.Get().Key
 			}
-			return s.tf("共 %d 项", n)
+			return s.tf("status.itemsFew", n)
 		},
 		Children: []core.Node{
-			core.Text{Content: s.t("目标存储空间"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("label.destBucket"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Select[string]{
 				OptionsFunc: func() []ui.Option[string] {
 					names := s.buckets.Get()
@@ -193,9 +205,9 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 				Value:    func() string { return s.copyBucket.Get() },
 				OnChange: func(v string) { s.copyBucket.Set(v); s.loadDirTree(v) },
 			},
-			core.Text{Content: s.t("目标前缀（目录，可手动输入）"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("label.destPrefix"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return s.copyPrefix.Get() }, OnChange: func(v string) { s.copyPrefix.Set(v) }, Placeholder: "如 backup/2024/"},
-			core.Text{Content: s.t("或从已有目录树中选择（点击「选择」）"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{Content: s.t("hint.pickFromTree"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Tree{
 				Roots:         s.treeRoots,
 				Children:      s.treeChildren,
@@ -203,10 +215,10 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 				OnExpand:      s.treeOnExpand,
 				Selection:     s.dirSel,
 				EstimatedSize: 28,
-				ToggleLabel:   s.t("展开"),
-				Label:         s.t("目录树"),
+				ToggleLabel:   s.t("action.expand"),
+				Label:         s.t("label.tree"),
 				Style:         core.Style{Height: core.Pt(treeH), FlexShrink: 0, BorderWidth: 1, BorderColor: colors.Border(), CornerRadius: ui.RadiusControl, MinWidth: core.Pt(0)},
-				Empty:         core.Text{Content: s.t("（没有子目录，可直接在下方输入前缀）"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+				Empty:         core.Text{Content: s.t("hint.noSubfolders"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 				Row: func(row *core.Scope, item ui.TreeItem) core.Node {
 					key, _ := item.Key().(string)
 					if key == dirLoadingKey {
@@ -215,18 +227,18 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 					return core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, FlexGrow: 1, MinWidth: core.Pt(0)},
 						Children: []core.Node{
 							core.Text{Content: baseName(key) + "/", Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1}), MaxLines: 1},
-							ui.Button{Text: s.t("选择"), Size: ui.SizeSmall, Variant: ui.ButtonGhost,
+							ui.Button{Text: s.t("action.select"), Size: ui.SizeSmall, Variant: ui.ButtonGhost,
 								OnPress: func() { s.copyPrefix.Set(key) }},
 						}}
 				},
 			},
 		},
-		Footer: footer(func() { s.showCopyMove.Set(false) }, s.t("取消"), ui.Button{
+		Footer: footer(func() { s.showCopyMove.Set(false) }, s.t("action.cancel"), ui.Button{
 			TextFunc: func() string {
 				if s.copyIsMove.Get() {
-					return s.t("移动")
+					return s.t("action.move")
 				}
-				return s.t("复制")
+				return s.t("action.copy")
 			},
 			Variant: ui.ButtonPrimary, OnPress: func() { s.applyCopyMove() }}),
 	}
@@ -242,7 +254,7 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 	}
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("预览"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("action.preview"),
 		DescriptionFunc: func() string { return s.target.Get().Key },
 		Children: []core.Node{
 			core.Show{When: func() bool { return s.previewErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
@@ -273,7 +285,7 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 					}
 					return core.Video{Source: src, Controls: true, Style: core.Style{Width: core.Pct(100), Height: core.Pt(360)}}
 				case "audio":
-					return core.Text{Content: s.t("音频文件请点击下方按钮在浏览器中打开。"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
+					return core.Text{Content: s.t("preview.audioHint"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 				case "text":
 					return core.Scroll{
 						Style: core.Style{MaxHeight: core.Pt(360), Background: colors.Field(), CornerRadius: ui.RadiusControl, Padding: core.All(10)},
@@ -281,15 +293,15 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 							Style: ui.TypeCode, Selectable: core.SelectableOn}},
 					}
 				case "pdf":
-					return core.Text{Content: s.t("PDF 文件请点击下方按钮在浏览器中打开。"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
+					return core.Text{Content: s.t("preview.pdfHint"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 				default:
-					return core.Text{Content: s.t("该类型暂不支持内嵌预览，可在浏览器中打开。"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
+					return core.Text{Content: s.t("preview.unsupported"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 				}
 			}},
 		},
 		Footer: []core.Node{
-			ui.Button{Text: s.t("关闭"), Variant: ui.ButtonGhost, OnPress: func() { s.closePreview() }},
-			ui.Button{Text: s.t("在浏览器打开"), Icon: lucide.ExternalLink, Variant: ui.ButtonOutline, OnPress: func() {
+			ui.Button{Text: s.t("action.close"), Variant: ui.ButtonGhost, OnPress: func() { s.closePreview() }},
+			ui.Button{Text: s.t("action.openInBrowser"), Icon: lucide.ExternalLink, Variant: ui.ButtonOutline, OnPress: func() {
 				if u := s.previewURL.Get(); u != "" {
 					s.sc.OpenURL(u, nil)
 					return
@@ -311,17 +323,17 @@ func (s *appState) detailsDialog(cx *core.Scope) core.Node {
 	}
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("文件详情"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.details"),
 		Children: []core.Node{core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
 			row("Key", s.target.Get().Key),
 			row("大小", fmt.Sprintf("%s (%d 字节)", humanSize(s.target.Get().Size), s.target.Get().Size)),
 			row("MIME", s.target.Get().Mime),
 			row("Hash", s.target.Get().Hash),
 			row("存储类型", fmt.Sprintf("%d", s.target.Get().Type)),
-			row(s.t("上传时间"), formatPutTime(s.target.Get().PutTime)),
+			row(s.t("label.uploaded"), formatPutTime(s.target.Get().PutTime)),
 			row("EndUser", s.target.Get().EndUser),
 		}}},
-		Footer: footer(func() { s.showDetails.Set(false) }, s.t("关闭"), nil),
+		Footer: footer(func() { s.showDetails.Set(false) }, s.t("action.close"), nil),
 	}
 }
 
@@ -329,13 +341,13 @@ func (s *appState) deleteDialog(cx *core.Scope) core.Node {
 	open, onChange := bind(s.showDelete)
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("确认删除"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.confirmDelete"),
 		DescriptionFunc: func() string {
-			return s.tf("将删除 %d 项（目录会连同其中所有对象一并删除），此操作不可撤销。", len(s.pendingDelete))
+			return s.tf("dialog.deleteDesc", len(s.pendingDelete))
 		},
 		Role: core.RoleAlertDialog,
-		Footer: footer(func() { s.pendingDelete = nil; s.showDelete.Set(false) }, s.t("取消"),
-			ui.Button{Text: s.t("删除"), Icon: lucide.Trash, Variant: ui.ButtonDanger, OnPress: func() { s.confirmDelete() }}),
+		Footer: footer(func() { s.pendingDelete = nil; s.showDelete.Set(false) }, s.t("action.cancel"),
+			ui.Button{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.ButtonDanger, OnPress: func() { s.confirmDelete() }}),
 	}
 }
 
@@ -343,15 +355,15 @@ func (s *appState) downloadDialog(cx *core.Scope) core.Node {
 	open, onChange := bind(s.showDownload)
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
-		Open:  open, OnOpenChange: onChange, Title: s.t("确认下载"),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.confirmDownload"),
 		DescriptionFunc: func() string {
 			if len(s.pendingDownload) <= 1 {
-				return s.t("将下载该文件到本地。")
+				return s.t("dialog.downloadOne")
 			}
-			return s.tf("将下载 %d 个文件到本地。", len(s.pendingDownload))
+			return s.tf("dialog.downloadMany", len(s.pendingDownload))
 		},
-		Footer: footer(func() { s.pendingDownload = nil; s.showDownload.Set(false) }, s.t("取消"),
-			ui.Button{Text: s.t("下载"), Icon: lucide.Download, Variant: ui.ButtonPrimary, OnPress: func() {
+		Footer: footer(func() { s.pendingDownload = nil; s.showDownload.Set(false) }, s.t("action.cancel"),
+			ui.Button{Text: s.t("action.download"), Icon: lucide.Download, Variant: ui.ButtonPrimary, OnPress: func() {
 				keys := s.pendingDownload
 				s.pendingDownload = nil
 				s.showDownload.Set(false)

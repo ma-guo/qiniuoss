@@ -68,9 +68,9 @@ var keyOfText = [numTexts]string{
 
 // textsEn are the messages without arguments in en.
 var textsEn = i18n.NewTexts(""+
-	"七牛OSS",
+	"OSS 管理",
 	[]uint16{
-		9,
+		10,
 	})
 
 // texts returns the messages without arguments in lang, nil for a
@@ -127,7 +127,7 @@ func Supply(lang string, t Translation) {
 	Catalog.Add(lang)
 }
 
-// AppName says "七牛OSS"
+// AppName says "OSS 管理"
 // in the language the app shows under cx.
 func AppName(cx *core.Scope) string { return For(cx).AppName() }
 
