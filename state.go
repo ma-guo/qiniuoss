@@ -458,6 +458,15 @@ func (s *appState) dbg(format string, args ...any) {
 
 func (s *appState) clearDebug() { s.debugLog.Set(nil) }
 
+// dbgAsync appends a debug line from any goroutine: it posts the write to
+// the UI thread the debug log belongs to.
+func (s *appState) dbgAsync(format string, args ...any) {
+	if !s.debugOn.GetUntracked() {
+		return
+	}
+	s.sc.Post(func() { s.dbg(format, args...) })
+}
+
 // debugList performs the same listing through the management API and logs
 // the request URL and raw response, so what the app fetches on a
 // directory switch is visible.
@@ -564,7 +573,7 @@ func (s *appState) ensureClient() (storageClient, account, bool) {
 		return nil, account{}, false
 	}
 	if s.client == nil {
-		s.client = newClient(a)
+		s.client = newClient(a, s.dbgAsync)
 	}
 	return s.client, a, true
 }
@@ -576,7 +585,7 @@ func (s *appState) refreshBuckets() {
 		s.setStatus(s.t("status.noAccountManage"))
 		return
 	}
-	s.client = newClient(a)
+	s.client = newClient(a, s.dbgAsync)
 	c := s.client
 	s.loading.Set(true)
 	s.setStatus("正在获取存储空间…")

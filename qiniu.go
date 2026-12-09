@@ -16,6 +16,7 @@ import (
 // uses.
 type qiniuClient struct {
 	acc     account
+	dbg     debugFn
 	mac     *auth.Credentials
 	cfg     *storage.Config
 	bm      *storage.BucketManager
@@ -23,12 +24,13 @@ type qiniuClient struct {
 	s3cache map[string]s3Endpoint
 }
 
-func newQiniuClient(a account) *qiniuClient {
+func newQiniuClient(a account, dbg debugFn) *qiniuClient {
 	mac := auth.New(a.AK, a.SK)
 	cfg := storage.NewConfig()
 	cfg.UseHTTPS = true
 	return &qiniuClient{
 		acc:     a,
+		dbg:     dbg,
 		mac:     mac,
 		cfg:     cfg,
 		bm:      storage.NewBucketManager(mac, cfg),
@@ -37,8 +39,19 @@ func newQiniuClient(a account) *qiniuClient {
 	}
 }
 
+func (c *qiniuClient) logf(format string, args ...any) {
+	if c.dbg != nil {
+		c.dbg(format, args...)
+	}
+}
+
 func (c *qiniuClient) buckets() ([]string, error) {
-	return c.bm.Buckets(false)
+	c.logf("── 七牛 列出空间")
+	names, err := c.bm.Buckets(false)
+	if err != nil {
+		c.logf("   ✗ 列出空间失败：%v", err)
+	}
+	return names, err
 }
 
 func (c *qiniuClient) domains(bucket string) ([]string, error) {
@@ -65,6 +78,7 @@ func (c *qiniuClient) list(ctx context.Context, bucket, prefix, delimiter, marke
 		storage.ListInputOptionsMarker(marker),
 		storage.ListInputOptionsLimit(limit))
 	if err != nil {
+		c.logf("   ✗ 列表失败 bucket=%s prefix=%q marker=%q：%v", bucket, prefix, marker, err)
 		return nil, nil, "", false, err
 	}
 	items, prefixes, next := ret.Items, ret.CommonPrefixes, ret.Marker
@@ -114,8 +128,10 @@ func buildObjects(prefix string, items []storage.ListItem, prefixes []string) []
 }
 
 func (c *qiniuClient) stat(bucket, key string) (object, error) {
+	c.logf("── 七牛 HEAD %s/%s", bucket, key)
 	fi, err := c.bm.Stat(bucket, key)
 	if err != nil {
+		c.logf("   ✗ %v", err)
 		return object{}, err
 	}
 	return object{Key: key, Size: fi.Fsize, Hash: fi.Hash, Mime: fi.MimeType, PutTime: fi.PutTime, Type: fi.Type, Dir: strings.HasSuffix(key, "/")}, nil
@@ -125,6 +141,7 @@ func (c *qiniuClient) remove(bucket string, keys []string) error {
 	if len(keys) == 0 {
 		return nil
 	}
+	c.logf("── 七牛 删除 %s：%d 项", bucket, len(keys))
 	ops := make([]string, 0, len(keys))
 	for _, key := range keys {
 		ops = append(ops, storage.URIDelete(bucket, key))
@@ -133,10 +150,12 @@ func (c *qiniuClient) remove(bucket string, keys []string) error {
 }
 
 func (c *qiniuClient) move(srcBucket, srcKey, dstBucket, dstKey string) error {
+	c.logf("── 七牛 移动 %s/%s → %s/%s", srcBucket, srcKey, dstBucket, dstKey)
 	return c.runBatch([]string{storage.URIMove(srcBucket, srcKey, dstBucket, dstKey, true)})
 }
 
 func (c *qiniuClient) copy(srcBucket, srcKey, dstBucket, dstKey string) error {
+	c.logf("── 七牛 复制 %s/%s → %s/%s", srcBucket, srcKey, dstBucket, dstKey)
 	return c.runBatch([]string{storage.URICopy(srcBucket, srcKey, dstBucket, dstKey, true)})
 }
 
@@ -165,6 +184,7 @@ func (c *qiniuClient) runBatch(ops []string) error {
 		}
 		rets, err := c.bm.Batch(ops[:n])
 		if err != nil {
+			c.logf("   ✗ 批量操作失败：%v", err)
 			return err
 		}
 		for i, ret := range rets {
@@ -173,7 +193,9 @@ func (c *qiniuClient) runBatch(ops []string) error {
 				if ret.Data.Error != "" {
 					msg += "：" + ret.Data.Error
 				}
-				return fmt.Errorf("%s", msg)
+				err := fmt.Errorf("%s", msg)
+				c.logf("   ✗ 批量操作失败：%v", err)
+				return err
 			}
 		}
 		ops = ops[n:]
@@ -184,6 +206,11 @@ func (c *qiniuClient) runBatch(ops []string) error {
 // transferPrefix copies or moves every object under oldPrefix in bucket to
 // newPrefix in dstBucket.
 func (c *qiniuClient) transferPrefix(ctx context.Context, copyOp bool, bucket, dstBucket, oldPrefix, newPrefix string) (int, error) {
+	verb := "移动"
+	if copyOp {
+		verb = "复制"
+	}
+	c.logf("── 七牛 目录%s %s/%s → %s/%s", verb, bucket, oldPrefix, dstBucket, newPrefix)
 	marker := ""
 	moved := 0
 	for {
@@ -225,30 +252,42 @@ func (c *qiniuClient) movePrefix(ctx context.Context, bucket, oldPrefix, newPref
 // upload puts f at bucket/key. progress is the SDK's OnProgress: it
 // receives the total file size first, then the bytes uploaded so far.
 func (c *qiniuClient) upload(ctx context.Context, bucket, key string, f core.File, progress func(fsize, uploaded int64)) error {
+	c.logf("── 七牛 上传 %s/%s（%d 字节）", bucket, key, f.Size)
 	policy := storage.PutPolicy{Scope: bucket + ":" + key, Expires: 3600}
 	token := policy.UploadToken(c.mac)
 	extra := &storage.PutExtra{MimeType: f.MIME, OnProgress: progress, TryTimes: 3}
 	var ret storage.PutRet
+	var err error
 	if f.Path != "" {
-		return c.up.PutFile(ctx, &ret, token, key, f.Path, extra)
+		err = c.up.PutFile(ctx, &ret, token, key, f.Path, extra)
+	} else {
+		r, e := f.Open()
+		if e != nil {
+			return e
+		}
+		defer r.Close()
+		err = c.up.Put(ctx, &ret, token, key, r, f.Size, extra)
 	}
-	r, err := f.Open()
 	if err != nil {
-		return err
+		c.logf("   ✗ 上传失败：%v", err)
 	}
-	defer r.Close()
-	return c.up.Put(ctx, &ret, token, key, r, f.Size, extra)
+	return err
 }
 
 func (c *qiniuClient) makeFolder(ctx context.Context, bucket, key string) error {
 	if !strings.HasSuffix(key, "/") {
 		key += "/"
 	}
+	c.logf("── 七牛 新建目录 %s/%s", bucket, key)
 	policy := storage.PutPolicy{Scope: bucket + ":" + key, Expires: 3600}
 	token := policy.UploadToken(c.mac)
 	var ret storage.PutRet
 	extra := &storage.PutExtra{MimeType: "application/qiniu-object-manager"}
-	return c.up.Put(ctx, &ret, token, key, bytes.NewReader(nil), 0, extra)
+	err := c.up.Put(ctx, &ret, token, key, bytes.NewReader(nil), 0, extra)
+	if err != nil {
+		c.logf("   ✗ %v", err)
+	}
+	return err
 }
 
 func (c *qiniuClient) privateURL(domain, key string, ttl time.Duration) string {

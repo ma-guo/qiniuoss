@@ -14,7 +14,7 @@
 
 ### 账户与空间
 - 多账户、多平台：添加账户时选择**账户类型**——**七牛云 Kodo / 腾讯云 COS / 阿里云 OSS**；AccessKey / SecretKey 仅保存在本机（应用存储）。
-- 七牛使用官方 SDK；腾讯云 COS 与阿里云 OSS 通过各自的 **S3 兼容接口**（AWS Signature V4，虚拟主机风格寻址）访问。
+- 七牛走官方 SDK；腾讯云 COS 与阿里云 OSS 走各自**官方 SDK** 做管理操作；三者的下载/预览链接统一走各自的 **S3 兼容端点**（AWS Signature V4 预签名，虚拟主机风格）。
 - 腾讯云 / 阿里云账户需填写**区域（Region）**（如 `ap-guangzhou` / `cn-hangzhou`），并可覆盖自定义端点。
 - 存储空间（Bucket）列表与切换。
 - **七牛 S3 密钥**：七牛账户可选配置 S3 AccessKey/SecretKey，在没有绑定域名时也能下载/预览（端点由七牛 `uc` 自动发现，可手动覆盖）。
@@ -48,7 +48,7 @@
 ### 其它
 - **多语言**：中文、English、日本語、한국어、Deutsch、Français、Português、Русский、Polski、فارسی、العربية；**默认跟随系统**，可在标题栏语言菜单切换（不做 RTL）。
 - **自适应布局**：窄窗口时侧边栏收为抽屉，类型/时间列自动隐藏，操作栏自动换行。
-- **调试面板**：记录切换目录/高级搜索时调用的 API 请求 URL 与原始响应，便于排查。
+- **调试面板**：记录切换目录/高级搜索时调用的 API 请求 URL 与原始响应，以及七牛/腾讯云/阿里云 SDK 的请求与错误（含 OSS/COS 的 ErrorCode、RequestId），便于排查 403 等问题。
 - 文件类型图标按类别着色（图片/视频/音频/PDF/文档/表格/演示/压缩/字体/代码/数据库/证书等）。
 
 ---
@@ -126,9 +126,11 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 ├── state.go         # 应用状态、选择/光标、上传队列、搜索扫描、目录树、取链
 ├── model.go         # 数据模型、类型识别、过滤与导出、时间/大小解析
 ├── storage.go       # 存储后端接口 + 通用下载/读取
+├── client.go        # 按账户类型选择后端 + 区域/端点工具 + S3 预签名封装
 ├── qiniu.go         # 七牛 SDK 封装（列桶/列文件/增删改/上传/下载）
-├── s3client.go      # 腾讯云 / 阿里云 S3 兼容客户端（AWS SigV4 请求签名）
-├── s3.go            # 七牛 S3 端点发现 + SigV4 预签名、管理 API 原始调用（调试）
+├── cos.go           # 腾讯云 COS 官方 SDK 封装（管理操作）
+├── oss.go           # 阿里云 OSS 官方 SDK 封装（管理操作）
+├── s3.go            # 七牛 S3 端点发现 + AWS SigV4 预签名、管理 API 原始调用（调试）
 ├── i18n.go          # 多语言加载与翻译（源语言 zh，回退链）
 ├── translations/    # 每种语言一个 YAML 文件（en.yaml、ja.yaml…，key 为英文语义）
 ├── nsgo.yaml        # 应用名 / id / 目标平台（id: com.maguo.qiniuoss）
@@ -142,7 +144,9 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 - Go 1.27
 - [NSGo](https://nsgo.dev/zh/)：跨平台 UI（`core` / `ui` / `lucide` 图标）
 - [qiniu/go-sdk/v7](https://github.com/qiniu/go-sdk)：七牛存储 API
-- 自定义 AWS Signature V4 请求签名与预签名，驱动腾讯云 COS / 阿里云 OSS 的 S3 兼容接口
+- [tencentyun/cos-go-sdk-v5](https://github.com/tencentyun/cos-go-sdk-v5)：腾讯云 COS 官方 SDK
+- [aliyun/aliyun-oss-go-sdk](https://github.com/aliyun/aliyun-oss-go-sdk)：阿里云 OSS 官方 SDK
+- 自实现 AWS Signature V4 预签名，通过各家的 S3 兼容端点生成下载/预览链接
 - [go.yaml.in/yaml/v3](https://pkg.go.dev/go.yaml.in/yaml/v3)：加载 `translations/*.yaml` 多语言文件
 
 ---
@@ -152,4 +156,4 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 - 七牛已不再为新空间分配测试域名；无域名空间请使用 **S3 密钥**方案或自行绑定域名。
 - 应用图标沿用七牛 logo。
 - 密钥仅保存在本机应用存储中，请勿提交到版本库。
-- 腾讯云 / 阿里云走 S3 兼容接口；若某区域或自定义端点行为有差异，可在账户中覆盖端点。
+- 腾讯云 / 阿里云管理操作走官方 SDK，下载/预览链接走 S3 兼容端点的 SigV4 预签名；若某区域或自定义端点行为有差异，可在账户中覆盖端点。

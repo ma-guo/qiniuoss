@@ -251,15 +251,6 @@ func hexSHA256(s string) string {
 	return hex.EncodeToString(sum[:])
 }
 
-func sha256HexBytes(b []byte) string {
-	sum := sha256.Sum256(b)
-	return hex.EncodeToString(sum[:])
-}
-
-// emptyPayloadSHA256 is the hashed empty string, the payload hash of a
-// request without a body.
-var emptyPayloadSHA256 = sha256HexBytes(nil)
-
 func hmacSHA256(key []byte, data string) []byte {
 	h := hmac.New(sha256.New, key)
 	h.Write([]byte(data))

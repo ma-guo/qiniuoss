@@ -7,9 +7,11 @@ import (
 	"testing"
 	"time"
 
+	"github.com/aliyun/aliyun-oss-go-sdk/oss"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/nsgotest"
 	"github.com/qiniu/go-sdk/v7/storage"
+	"github.com/tencentyun/cos-go-sdk-v5"
 )
 
 func TestHumanSize(t *testing.T) {
@@ -226,45 +228,76 @@ func TestPresignGET(t *testing.T) {
 	}
 }
 
-func TestSignV4AWSVector(t *testing.T) {
-	// AWS's published Signature Version 4 example for S3.
-	headers := map[string]string{
-		"host":                 "examplebucket.s3.amazonaws.com",
-		"range":                "bytes=0-9",
-		"x-amz-content-sha256": emptyPayloadSHA256,
-		"x-amz-date":           "20130524T000000Z",
-	}
-	got := signV4("GET", "/test.txt", "", "us-east-1", "AKIAIOSFODNN7EXAMPLE",
-		"wJalrXUtnFEMI/K7MDENG/bPxRfiCYEXAMPLEKEY", "20130524T000000Z", "20130524",
-		emptyPayloadSHA256, headers)
-	if !strings.Contains(got, "Signature=f0e8bdb87c964420e857bd35b5d6ed310bd44f0170aba48dd91039c6036bdb41") {
-		t.Errorf("signV4 = %q", got)
-	}
-	if !strings.Contains(got, "SignedHeaders=host;range;x-amz-content-sha256;x-amz-date") {
-		t.Errorf("signV4 signed headers = %q", got)
-	}
-}
-
-func TestCanonicalQueryString(t *testing.T) {
-	got := canonicalQueryString(map[string]string{"list-type": "2", "prefix": "a b/", "max-keys": "10"})
-	if want := "list-type=2&max-keys=10&prefix=a%20b%2F"; got != want {
-		t.Errorf("canonicalQueryString = %q, want %q", got, want)
-	}
-	if got := canonicalQueryString(nil); got != "" {
-		t.Errorf("canonicalQueryString(nil) = %q, want empty", got)
-	}
-}
-
 func TestRegionFromEndpoint(t *testing.T) {
 	cases := map[string]string{
-		"cos.ap-guangzhou.myqcloud.com":   "ap-guangzhou",
-		"s3.oss-cn-hangzhou.aliyuncs.com": "cn-hangzhou",
-		"example.com":                     "",
+		"cos.ap-guangzhou.myqcloud.com":        "ap-guangzhou",
+		"s3.oss-cn-hangzhou.aliyuncs.com":      "cn-hangzhou",
+		"oss-cn-shenzhen.aliyuncs.com":         "cn-shenzhen",
+		"https://cos.ap-beijing.myqcloud.com/": "ap-beijing",
+		"example.com":                          "",
 	}
 	for in, want := range cases {
 		if got := regionFromEndpoint(in); got != want {
 			t.Errorf("regionFromEndpoint(%q) = %q, want %q", in, got, want)
 		}
+	}
+	if got := stripScheme("https://cos.ap-guangzhou.myqcloud.com/"); got != "cos.ap-guangzhou.myqcloud.com" {
+		t.Errorf("stripScheme = %q", got)
+	}
+}
+
+func TestNormalizeRegion(t *testing.T) {
+	cases := []struct{ provider, in, want string }{
+		{providerAliyun, "cn-hangzhou", "cn-hangzhou"},
+		{providerAliyun, "oss-cn-hangzhou", "cn-hangzhou"},
+		{providerAliyun, "oss-cn-hangzhou.aliyuncs.com", "cn-hangzhou"},
+		{providerAliyun, "s3.oss-cn-hangzhou.aliyuncs.com", "cn-hangzhou"},
+		{providerAliyun, "  cn-shanghai ", "cn-shanghai"},
+		{providerTencent, "ap-guangzhou", "ap-guangzhou"},
+		{providerTencent, "cos.ap-guangzhou.myqcloud.com", "ap-guangzhou"},
+	}
+	for _, c := range cases {
+		if got := normalizeRegion(c.provider, c.in); got != c.want {
+			t.Errorf("normalizeRegion(%q,%q) = %q, want %q", c.provider, c.in, got, c.want)
+		}
+	}
+	// A region given with the "oss-" prefix must not become "oss-oss-...".
+	byRegion := newOssClient(account{Provider: providerAliyun, Region: "oss-cn-hangzhou"}, nil)
+	if got := byRegion.endpointFor("oss-cn-hangzhou"); got != "oss-cn-hangzhou.aliyuncs.com" {
+		t.Errorf("endpointFor(region=oss-cn-hangzhou) = %q", got)
+	}
+	// A dotless custom endpoint is treated as a region, not a host.
+	byEndpoint := newOssClient(account{Provider: providerAliyun, Endpoint: "oss-cn-hangzhou"}, nil)
+	if got := byEndpoint.endpointFor(""); got != "oss-cn-hangzhou.aliyuncs.com" {
+		t.Errorf("endpointFor(endpoint=oss-cn-hangzhou) = %q", got)
+	}
+	if got := byEndpoint.bucketRegion("any"); got != "cn-hangzhou" {
+		t.Errorf("bucketRegion(endpoint=oss-cn-hangzhou) = %q", got)
+	}
+}
+
+func TestPresignCompat(t *testing.T) {
+	if got := presignCompat("", "cn-hangzhou", "ak", "sk", "b", "k", time.Hour); got != "" {
+		t.Errorf("presignCompat without host = %q, want empty", got)
+	}
+	u := presignCompat("s3.oss-cn-hangzhou.aliyuncs.com", "cn-hangzhou", "AK", "SK", "mybucket", "a/b.png", time.Hour)
+	for _, want := range []string{
+		"https://mybucket.s3.oss-cn-hangzhou.aliyuncs.com/a/b.png?",
+		"X-Amz-Algorithm=AWS4-HMAC-SHA256",
+		"X-Amz-Signature=",
+	} {
+		if !strings.Contains(u, want) {
+			t.Errorf("presignCompat missing %q in %s", want, u)
+		}
+	}
+}
+
+func TestOssRegionName(t *testing.T) {
+	if got := ossRegionName("oss-cn-hangzhou"); got != "cn-hangzhou" {
+		t.Errorf("ossRegionName(oss-cn-hangzhou) = %q", got)
+	}
+	if got := ossRegionName("cn-shanghai"); got != "cn-shanghai" {
+		t.Errorf("ossRegionName(cn-shanghai) = %q", got)
 	}
 }
 
@@ -281,27 +314,68 @@ func TestParseS3Time(t *testing.T) {
 	}
 }
 
+func TestBuildCosObjects(t *testing.T) {
+	items := []cos.Object{
+		{Key: "a/", Size: 0}, // own marker, dropped
+		{Key: "a/x.png", Size: 10, ETag: "\"h1\"", LastModified: "2024-01-02T03:04:05Z"},
+		{Key: "b/sib.png", Size: 20}, // sibling, dropped
+	}
+	objs, prefixes := buildCosObjects("a/", items, []string{"a/sub/", "b/other/", "a/"})
+	keys := make([]string, 0, len(objs))
+	for _, o := range objs {
+		keys = append(keys, o.Key)
+	}
+	sort.Strings(keys)
+	if want := []string{"a/sub/", "a/x.png"}; !slices.Equal(keys, want) {
+		t.Errorf("buildCosObjects keys = %v, want %v", keys, want)
+	}
+	if len(prefixes) != 1 || prefixes[0] != "a/sub/" {
+		t.Errorf("buildCosObjects prefixes = %v", prefixes)
+	}
+}
+
+func TestBuildOssObjects(t *testing.T) {
+	lm := time.Date(2024, 1, 2, 3, 4, 5, 0, time.UTC)
+	items := []oss.ObjectProperties{
+		{Key: "a/x.png", Size: 10, ETag: "\"h1\"", LastModified: lm},
+		{Key: "b/sib.png", Size: 20},
+	}
+	objs, prefixes := buildOssObjects("a/", items, []string{"a/sub/"})
+	keys := make([]string, 0, len(objs))
+	for _, o := range objs {
+		keys = append(keys, o.Key)
+	}
+	sort.Strings(keys)
+	if want := []string{"a/sub/", "a/x.png"}; !slices.Equal(keys, want) {
+		t.Errorf("buildOssObjects keys = %v, want %v", keys, want)
+	}
+	if len(prefixes) != 1 || prefixes[0] != "a/sub/" {
+		t.Errorf("buildOssObjects prefixes = %v", prefixes)
+	}
+	for _, o := range objs {
+		if o.Key == "a/x.png" && o.PutTime != lm.Unix()*10_000_000 {
+			t.Errorf("buildOssObjects put time = %d", o.PutTime)
+		}
+	}
+}
+
 func TestNewClientByProvider(t *testing.T) {
-	if c := newClient(account{Provider: providerQiniu}); c == nil {
-		t.Error("qiniu client is nil")
-	} else if _, ok := c.(*qiniuClient); !ok {
-		t.Errorf("qiniu client is %T", c)
+	if _, ok := newClient(account{Provider: providerQiniu}, nil).(*qiniuClient); !ok {
+		t.Error("qiniu provider should give *qiniuClient")
 	}
-	c := newClient(account{Provider: providerTencent, Region: "ap-guangzhou"})
-	sc, ok := c.(*s3Client)
-	if !ok {
-		t.Fatalf("tencent client is %T", c)
+	if _, ok := newClient(account{Provider: providerTencent, Region: "ap-guangzhou"}, nil).(*cosClient); !ok {
+		t.Error("tencent provider should give *cosClient")
 	}
-	if sc.host != "cos.ap-guangzhou.myqcloud.com" || sc.region != "ap-guangzhou" {
-		t.Errorf("tencent endpoint = %q region = %q", sc.host, sc.region)
+	if _, ok := newClient(account{Provider: providerAliyun, Region: "cn-hangzhou"}, nil).(*ossClient); !ok {
+		t.Error("aliyun provider should give *ossClient")
 	}
-	c = newClient(account{Provider: providerAliyun, Region: "cn-hangzhou"})
-	sc, ok = c.(*s3Client)
-	if !ok {
-		t.Fatalf("aliyun client is %T", c)
+	cc := newCosClient(account{Provider: providerTencent, Region: "ap-guangzhou"}, nil)
+	if got := cc.serviceHost("ap-guangzhou"); got != "cos.ap-guangzhou.myqcloud.com" {
+		t.Errorf("cos serviceHost = %q", got)
 	}
-	if sc.host != "s3.oss-cn-hangzhou.aliyuncs.com" || sc.region != "cn-hangzhou" {
-		t.Errorf("aliyun endpoint = %q region = %q", sc.host, sc.region)
+	oc := newOssClient(account{Provider: providerAliyun, Region: "cn-hangzhou"}, nil)
+	if got := oc.endpointFor("cn-hangzhou"); got != "oss-cn-hangzhou.aliyuncs.com" {
+		t.Errorf("oss endpointFor = %q", got)
 	}
 }
 

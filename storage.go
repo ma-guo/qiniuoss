@@ -11,9 +11,10 @@ import (
 	"github.com/nsgo-dev/nsgo/core"
 )
 
-// storageClient is the object-storage backend the app drives. Qiniu Kodo
-// is driven through the Qiniu SDK (qiniuClient); Tencent COS and Alibaba
-// OSS through their S3-compatible endpoints (s3Client).
+// storageClient is the object-storage backend the app drives: Qiniu Kodo
+// through the Qiniu SDK, Tencent COS and Alibaba OSS through their official
+// SDKs. Download links are presigned separately through each provider's
+// S3-compatible endpoint.
 type storageClient interface {
 	// buckets lists the buckets the account can see.
 	buckets() ([]string, error)
