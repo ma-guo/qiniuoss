@@ -260,6 +260,16 @@ func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 	}
 }
 
+// menuPresentation picks how a context menu opens: a popup at the pointer on
+// desktop, a bottom sheet on touch devices (phones/tablets), which is how
+// touch screens show menus.
+func menuPresentation(cx *core.Scope) base.Presentation {
+	if cx.Env().Desktop() {
+		return base.PresentPopup
+	}
+	return base.PresentSheet
+}
+
 // rowMenuItems is the file-operations menu for an object, shared by a row's
 // "more" button and its right-click context menu. canOpen adds the "open"
 // action (entering a folder or previewing a file).
@@ -330,9 +340,10 @@ func (s *appState) fileRow(cx *core.Scope, o object) core.Node {
 		},
 	}
 	return ui.ContextMenu{
-		Style:    core.Style{Width: core.Pct(100)},
-		Trigger:  row,
-		Children: s.rowMenuItems(o, true),
+		Style:        core.Style{Width: core.Pct(100)},
+		Trigger:      row,
+		Children:     s.rowMenuItems(o, true),
+		Presentation: menuPresentation(cx),
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if open {
 				s.cursor.Set(o.Key)
@@ -788,9 +799,10 @@ func (s *appState) searchRow(row *core.Scope, o object) core.Node {
 		},
 	}
 	return ui.ContextMenu{
-		Style:    core.Style{Width: core.Pct(100)},
-		Trigger:  body,
-		Children: items,
+		Style:        core.Style{Width: core.Pct(100)},
+		Trigger:      body,
+		Children:     items,
+		Presentation: menuPresentation(row),
 		OnOpenChange: func(open bool, _ base.Reason) {
 			if open {
 				q.cursor.Set(o.Key)
