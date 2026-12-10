@@ -73,7 +73,9 @@ type object struct {
 	Hash    string
 	Mime    string
 	PutTime int64
-	Type    int
+	// Class is the storage class token the provider reports: a Qiniu level
+	// code ("0".."4") or an OSS/COS class ("Standard", "STANDARD_IA"…).
+	Class   string
 	EndUser string
 	Dir     bool
 }
@@ -137,7 +139,7 @@ func normalizePrefix(p string) string {
 	return p
 }
 
-// humanSize writes a byte count the way qshell's --readable flag does.
+// humanSize writes a byte count in binary units.
 func humanSize(n int64) string {
 	if n < 1024 {
 		return fmt.Sprintf("%d B", n)
@@ -169,8 +171,8 @@ func formatPutTime(putTime int64) string {
 	return t.Format("2006-01-02 15:04:05")
 }
 
-// parseTime reads the forms qshell's --start and --end accept, plus a few
-// friendlier ones. A date without a time is midnight.
+// parseTime reads a few common date/time forms. A date without a time is
+// midnight.
 func parseTime(s string) (time.Time, error) {
 	s = strings.TrimSpace(s)
 	if s == "" {
@@ -235,18 +237,6 @@ func splitList(s string) []string {
 	return out
 }
 
-func parseFileTypes(s string) ([]int, error) {
-	var out []int
-	for _, f := range splitList(s) {
-		n, err := strconv.Atoi(f)
-		if err != nil || n < 0 {
-			return nil, fmt.Errorf("无法识别的存储类型 %q", f)
-		}
-		out = append(out, n)
-	}
-	return out, nil
-}
-
 func matchMime(pattern, mime string) bool {
 	p := strings.ToLower(strings.TrimSpace(pattern))
 	m := strings.ToLower(mime)
@@ -269,7 +259,7 @@ type searchFilters struct {
 	Prefix      string
 	Suffixes    []string
 	Mimes       []string
-	Types       []int
+	Classes     []string
 	MinSize     int64
 	MaxSize     int64
 	Start       time.Time
@@ -314,10 +304,10 @@ func (f searchFilters) match(o object) bool {
 			return false
 		}
 	}
-	if len(f.Types) > 0 {
+	if len(f.Classes) > 0 {
 		ok := false
-		for _, t := range f.Types {
-			if t == o.Type {
+		for _, c := range f.Classes {
+			if strings.EqualFold(c, o.Class) {
 				ok = true
 				break
 			}
@@ -344,15 +334,15 @@ func (f searchFilters) match(o object) bool {
 	return true
 }
 
-// buildListText renders results as qshell listbucket2's tab-separated
-// output does, optionally with the header the command writes.
+// buildListText renders results as tab-separated rows (optionally with a
+// header), for export.
 func buildListText(results []object, sep string, readable, header bool) string {
 	if sep == "" {
 		sep = "\t"
 	}
 	var b strings.Builder
 	if header {
-		b.WriteString(strings.Join([]string{"Key", "FileSize", "Hash", "PutTime", "MimeType", "FileType", "EndUser"}, sep))
+		b.WriteString(strings.Join([]string{"Key", "FileSize", "Hash", "PutTime", "MimeType", "StorageClass", "EndUser"}, sep))
 		b.WriteString("\n")
 	}
 	for _, o := range results {
@@ -362,7 +352,7 @@ func buildListText(results []object, sep string, readable, header bool) string {
 			o.Hash,
 			strconv.FormatInt(o.PutTime, 10),
 			o.Mime,
-			strconv.Itoa(o.Type),
+			o.Class,
 			o.EndUser,
 		}
 		b.WriteString(strings.Join(fields, sep))

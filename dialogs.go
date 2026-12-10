@@ -355,7 +355,7 @@ func (s *appState) detailsDialog(cx *core.Scope) core.Node {
 			row("大小", fmt.Sprintf("%s (%d 字节)", humanSize(s.target.Get().Size), s.target.Get().Size)),
 			row("MIME", s.target.Get().Mime),
 			row("Hash", s.target.Get().Hash),
-			row("存储类型", fmt.Sprintf("%d", s.target.Get().Type)),
+			row(s.t("label.storageClass"), s.storageClassLabel(s.target.Get().Class)),
 			row(s.t("label.uploaded"), formatPutTime(s.target.Get().PutTime)),
 			row("EndUser", s.target.Get().EndUser),
 		}}},

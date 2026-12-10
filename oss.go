@@ -199,6 +199,7 @@ func (c *ossClient) stat(bucket, key string) (object, error) {
 		Hash:    strings.Trim(h.Get("ETag"), "\""),
 		Mime:    h.Get("Content-Type"),
 		PutTime: parseS3Time(h.Get("Last-Modified")),
+		Class:   h.Get("x-oss-storage-class"),
 		Dir:     strings.HasSuffix(key, "/"),
 	}, nil
 }
@@ -396,6 +397,7 @@ func buildOssObjects(prefix string, items []oss.ObjectProperties, prefixPaths []
 			Size:    it.Size,
 			Hash:    strings.Trim(it.ETag, "\""),
 			PutTime: put,
+			Class:   it.StorageClass,
 			Dir:     strings.HasSuffix(it.Key, "/"),
 		})
 	}

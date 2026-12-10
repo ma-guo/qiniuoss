@@ -171,6 +171,7 @@ func (c *cosClient) stat(bucket, key string) (object, error) {
 		Hash:    strings.Trim(resp.Header.Get("ETag"), "\""),
 		Mime:    resp.Header.Get("Content-Type"),
 		PutTime: parseS3Time(resp.Header.Get("Last-Modified")),
+		Class:   resp.Header.Get("x-cos-storage-class"),
 		Dir:     strings.HasSuffix(key, "/"),
 	}, nil
 }
@@ -374,6 +375,7 @@ func buildCosObjects(prefix string, items []cos.Object, prefixPaths []string) ([
 			Size:    it.Size,
 			Hash:    strings.Trim(it.ETag, "\""),
 			PutTime: parseS3Time(it.LastModified),
+			Class:   it.StorageClass,
 			Dir:     strings.HasSuffix(it.Key, "/"),
 		})
 	}

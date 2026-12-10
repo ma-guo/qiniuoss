@@ -378,6 +378,7 @@ func (s *appState) saveAccountEditor() {
 	s.persist()
 	s.showAccounts.Set(false)
 	s.client = nil
+	s.search.clearClasses()
 	s.bucket.Set("")
 	s.objects.Set(nil)
 	s.refreshBuckets()

@@ -4,6 +4,7 @@ import (
 	"bytes"
 	"context"
 	"fmt"
+	"strconv"
 	"strings"
 	"time"
 
@@ -112,7 +113,7 @@ func buildObjects(prefix string, items []storage.ListItem, prefixes []string) []
 			Hash:    it.Hash,
 			Mime:    it.MimeType,
 			PutTime: it.PutTime,
-			Type:    it.Type,
+			Class:   strconv.Itoa(it.Type),
 			EndUser: it.EndUser,
 			Dir:     strings.HasSuffix(it.Key, "/"),
 		})
@@ -134,7 +135,7 @@ func (c *qiniuClient) stat(bucket, key string) (object, error) {
 		c.logf("   ✗ %v", err)
 		return object{}, err
 	}
-	return object{Key: key, Size: fi.Fsize, Hash: fi.Hash, Mime: fi.MimeType, PutTime: fi.PutTime, Type: fi.Type, Dir: strings.HasSuffix(key, "/")}, nil
+	return object{Key: key, Size: fi.Fsize, Hash: fi.Hash, Mime: fi.MimeType, PutTime: fi.PutTime, Class: strconv.Itoa(fi.Type), Dir: strings.HasSuffix(key, "/")}, nil
 }
 
 func (c *qiniuClient) remove(bucket string, keys []string) error {

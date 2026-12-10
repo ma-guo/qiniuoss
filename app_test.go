@@ -123,11 +123,42 @@ func TestSearchFilters(t *testing.T) {
 	if !f3.match(object{Key: "images/", Dir: true}) {
 		t.Error("expected directory to match")
 	}
+
+	// storage-class filter matches the provider's token, case-insensitively
+	f4 := searchFilters{Classes: []string{"STANDARD_IA"}, IncludeDirs: true}
+	if !f4.match(object{Key: "x", Class: "standard_ia"}) {
+		t.Error("class filter should match case-insensitively")
+	}
+	if f4.match(object{Key: "y", Class: "STANDARD"}) {
+		t.Error("class filter should reject a different class")
+	}
+}
+
+func TestStorageClasses(t *testing.T) {
+	cases := []struct {
+		name    string
+		classes []storageClass
+		want    int
+	}{
+		{"qiniu", qiniuStorageClasses, 5},
+		{"oss", ossStorageClasses, 5},
+		{"cos", cosStorageClasses, 7},
+	}
+	for _, c := range cases {
+		if len(c.classes) != c.want {
+			t.Errorf("%s classes = %d, want %d", c.name, len(c.classes), c.want)
+		}
+		for _, sc := range c.classes {
+			if sc.Token == "" || sc.Key == "" {
+				t.Errorf("%s has an empty class entry", c.name)
+			}
+		}
+	}
 }
 
 func TestBuildListText(t *testing.T) {
 	objs := []object{
-		{Key: "a.txt", Size: 1024, Hash: "h", PutTime: 123, Mime: "text/plain", Type: 0, EndUser: "u"},
+		{Key: "a.txt", Size: 1024, Hash: "h", PutTime: 123, Mime: "text/plain", Class: "0", EndUser: "u"},
 	}
 	out := buildListText(objs, "\t", false, true)
 	lines := strings.Split(strings.TrimRight(out, "\n"), "\n")

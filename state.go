@@ -15,13 +15,12 @@ import (
 	"github.com/nsgo-dev/nsgo/ui"
 )
 
-// searchState holds the advanced-search form and its results, mirroring
-// the filters qshell listbucket2 offers.
+// searchState holds the advanced-search form and its results.
 type searchState struct {
 	prefix      *core.Signal[string]
 	suffixes    *core.Signal[string]
 	mimes       *core.Signal[string]
-	types       *core.Signal[map[int]bool]
+	classes     *core.Signal[map[string]bool]
 	minSize     *core.Signal[string]
 	maxSize     *core.Signal[string]
 	start       *core.Signal[string]
@@ -48,7 +47,7 @@ func newSearchState(cx *core.Scope) *searchState {
 		prefix:      core.NewSignal(cx, ""),
 		suffixes:    core.NewSignal(cx, ""),
 		mimes:       core.NewSignal(cx, ""),
-		types:       core.NewSignalFunc(cx, map[int]bool{}, nil),
+		classes:     core.NewSignalFunc(cx, map[string]bool{}, nil),
 		minSize:     core.NewSignal(cx, ""),
 		maxSize:     core.NewSignal(cx, ""),
 		start:       core.NewSignal(cx, ""),
@@ -94,32 +93,24 @@ func (q *searchState) selectedCount() int {
 
 func (q *searchState) clearSelected() { q.selected.Set(map[string]bool{}) }
 
-// Storage classes as Qiniu numbers them; Key indexes the translations.
-var storageTypeNames = []struct {
-	Value int
-	Key   string
-}{
-	{0, "storage.standard"}, {1, "storage.infrequent"}, {2, "storage.archive"}, {3, "storage.deepArchive"}, {4, "storage.archiveDirect"},
-}
+func (q *searchState) hasClass(token string) bool { return q.classes.Get()[token] }
 
-func (q *searchState) hasType(v int) bool { return q.types.Get()[v] }
-
-func (q *searchState) toggleType(v int) {
-	m := map[int]bool{}
-	for k, on := range q.types.GetUntracked() {
+func (q *searchState) toggleClass(token string) {
+	m := map[string]bool{}
+	for k, on := range q.classes.GetUntracked() {
 		if on {
 			m[k] = true
 		}
 	}
-	if m[v] {
-		delete(m, v)
+	if m[token] {
+		delete(m, token)
 	} else {
-		m[v] = true
+		m[token] = true
 	}
-	q.types.Set(m)
+	q.classes.Set(m)
 }
 
-func (q *searchState) clearTypes() { q.types.Set(map[int]bool{}) }
+func (q *searchState) clearClasses() { q.classes.Set(map[string]bool{}) }
 
 // removeKeys drops keys from the results and the selection, after a
 // delete or move took them away.
@@ -228,12 +219,12 @@ func (q *searchState) filters() (searchFilters, error) {
 		IncludeDirs: q.includeDirs.Get(),
 	}
 	var err error
-	for t, on := range q.types.Get() {
+	for token, on := range q.classes.Get() {
 		if on {
-			f.Types = append(f.Types, t)
+			f.Classes = append(f.Classes, token)
 		}
 	}
-	sort.Ints(f.Types)
+	sort.Strings(f.Classes)
 	if f.MinSize, err = parseSize(q.minSize.Get()); err != nil {
 		return f, err
 	}
@@ -623,6 +614,7 @@ func (s *appState) switchAccount(idx int) {
 	s.bucket.Set("")
 	s.objects.Set(nil)
 	s.clearSelected()
+	s.search.clearClasses()
 	s.persist()
 	s.refreshBuckets()
 }
@@ -1299,7 +1291,7 @@ func (s *appState) runSearch() {
 	debug := s.debugOn.Get()
 	if debug {
 		s.dbg("══ 开始搜索 bucket=%s prefix=%q suffixes=%v mimes=%v types=%v min=%d max=%d start=%v end=%v",
-			bucket, f.Prefix, f.Suffixes, f.Mimes, f.Types, f.MinSize, f.MaxSize, f.Start, f.End)
+			bucket, f.Prefix, f.Suffixes, f.Mimes, f.Classes, f.MinSize, f.MaxSize, f.Start, f.End)
 	}
 
 	go func() {

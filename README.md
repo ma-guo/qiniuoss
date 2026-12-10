@@ -40,8 +40,10 @@
 - **小于 10 MiB 的文件先下载到本地再预览**；大文件走远程流式。
 - 预览取链接优先级：**S3 预签名**（若已配置 S3 密钥）→ 绑定域名的私有直链。
 
-### 高级搜索（对齐 qshell `listbucket2`）
+### 高级搜索
+- 三家统一：基于 SDK 逐页列举后在本地过滤，**七牛 / 腾讯云 COS / 阿里云 OSS 都支持**。
 - 前缀、后缀、MIME、**存储类型下拉多选**、大小区间、起止时间、是否包含目录等过滤条件。
+- **存储类型随账户类型切换**：七牛用 0–4 级别码，腾讯云 COS 用 `STANDARD` / `STANDARD_IA` / `INTELLIGENT_TIERING` / `ARCHIVE` / `DEEP_ARCHIVE` / `MAZ_*`，阿里云 OSS 用 `Standard` / `IA` / `Archive` / `ColdArchive` / `DeepColdArchive`。
 - 可开始 / 停止扫描，实时显示已扫描与匹配数量。
 - 结果支持多选与全部文件操作；**导出**为制表符或逗号分隔（可选表头、可读大小）。
 
@@ -55,7 +57,9 @@
 
 ## 存储类型（存储级别）速查
 
-高级搜索的「存储类型」对应文件存储级别代码：
+高级搜索的「存储类型」按账户类型使用各家自己的取值：
+
+**七牛 Kodo**（数字级别码）：
 
 | 值 | 含义 |
 |---|---|
@@ -64,6 +68,10 @@
 | 2 | 归档存储 |
 | 3 | 深度归档存储 |
 | 4 | 归档直读 |
+
+**阿里云 OSS**：`Standard`、`IA`（低频）、`Archive`（归档）、`ColdArchive`（冷归档）、`DeepColdArchive`（深度冷归档）。
+
+**腾讯云 COS**：`STANDARD`、`STANDARD_IA`、`INTELLIGENT_TIERING`、`ARCHIVE`、`DEEP_ARCHIVE`、`MAZ_STANDARD`、`MAZ_STANDARD_IA`。
 
 ---
 

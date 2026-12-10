@@ -517,11 +517,11 @@ func solid(hex uint32) func() core.Color {
 // searchTypesLabel names the selected storage classes in the current
 // language.
 func (s *appState) searchTypesLabel() string {
-	m := s.search.types.Get()
+	m := s.search.classes.Get()
 	names := make([]string, 0, len(m))
-	for _, t := range storageTypeNames {
-		if m[t.Value] {
-			names = append(names, s.t(t.Key))
+	for _, c := range s.storageClasses() {
+		if m[c.Token] {
+			names = append(names, s.t(c.Key))
 		}
 	}
 	if len(names) == 0 {
@@ -606,14 +606,14 @@ func (s *appState) searchForm(cx *core.Scope) core.Node {
 	textInput := func(sig *core.Signal[string], placeholder string) core.Node {
 		return ui.Input{Value: func() string { return sig.Get() }, OnChange: func(v string) { sig.Set(v) }, Placeholder: placeholder}
 	}
-	typeItems := []core.Node{ui.MenuItem{Text: s.t("action.clearTypes"), OnSelect: func() { q.clearTypes() }}}
-	for _, st := range storageTypeNames {
+	typeItems := []core.Node{ui.MenuItem{Text: s.t("action.clearTypes"), OnSelect: func() { q.clearClasses() }}}
+	for _, st := range s.storageClasses() {
 		st := st
 		typeItems = append(typeItems, ui.MenuItem{
-			Text:            s.tf("types.item", s.t(st.Key), st.Value),
+			Text:            s.tf("types.item", s.t(st.Key), st.Token),
 			NoCloseOnSelect: true,
-			Checked:         func() bool { return q.hasType(st.Value) },
-			OnSelect:        func() { q.toggleType(st.Value) },
+			Checked:         func() bool { return q.hasClass(st.Token) },
+			OnSelect:        func() { q.toggleClass(st.Token) },
 		})
 	}
 	typeMenu := ui.Menu{
