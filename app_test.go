@@ -1,6 +1,7 @@
 package main
 
 import (
+	"fmt"
 	"slices"
 	"sort"
 	"strings"
@@ -9,7 +10,9 @@ import (
 
 	"github.com/aliyun/aliyun-oss-go-sdk/oss"
 	"github.com/nsgo-dev/nsgo/core"
+	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/nsgotest"
+	"github.com/nsgo-dev/nsgo/ui"
 	"github.com/qiniu/go-sdk/v7/storage"
 	"github.com/tencentyun/cos-go-sdk-v5"
 )
@@ -175,6 +178,23 @@ func TestBuildListText(t *testing.T) {
 	readable := buildListText(objs, ",", true, false)
 	if readable != "a.txt,1.00 KB,h,123,text/plain,0,u\n" {
 		t.Errorf("readable = %q", readable)
+	}
+}
+
+func TestGuessMime(t *testing.T) {
+	cases := map[string]string{
+		"a/b.png":   "image/png",
+		"photo.JPG": "image/jpeg",
+		"notes.txt": "text/plain",
+		"clip.mp4":  "video/mp4",
+		"dir/":      "",
+		"noext":     "",
+		"":          "",
+	}
+	for in, want := range cases {
+		if got := guessMime(in); got != want {
+			t.Errorf("guessMime(%q) = %q, want %q", in, got, want)
+		}
 	}
 }
 
@@ -456,6 +476,41 @@ func TestProviderCode(t *testing.T) {
 	}
 }
 
+func TestIsPreviewText(t *testing.T) {
+	cases := []struct {
+		o    object
+		want bool
+	}{
+		{object{Key: "a/", Dir: true}, false},
+		{object{Key: "notes.txt"}, true},
+		{object{Key: "main.go"}, true},
+		{object{Key: "data.json"}, true},
+		{object{Key: "page.html"}, true},
+		{object{Key: "README.md"}, true},
+		{object{Key: "conf.yaml"}, true},
+		{object{Key: "run.log"}, true},
+		{object{Key: "table.csv"}, true},
+		{object{Key: "table.tsv"}, true},
+		{object{Key: "query.sql"}, true},
+		{object{Key: "main.zig"}, true},
+		{object{Key: "doc.rst"}, true},
+		{object{Key: "server.pem"}, true},
+		{object{Key: "client.key"}, true},
+		{object{Key: "cert.p12"}, false},
+		{object{Key: "noext", Mime: "text/plain"}, true},
+		{object{Key: "photo.png"}, false},
+		{object{Key: "movie.mp4"}, false},
+		{object{Key: "book.xlsx"}, false},
+		{object{Key: "archive.zip"}, false},
+		{object{Key: "unknown.zzz"}, false},
+	}
+	for _, c := range cases {
+		if got := isPreviewText(c.o); got != c.want {
+			t.Errorf("isPreviewText(%+v) = %v, want %v", c.o, got, c.want)
+		}
+	}
+}
+
 func TestExtKind(t *testing.T) {
 	cases := map[string]string{
 		"a/photo.PNG": "image",
@@ -465,6 +520,13 @@ func TestExtKind(t *testing.T) {
 		"data.json":   "json",
 		"page.html":   "xml",
 		"main.go":     "code",
+		"main.zig":    "code",
+		"query.sql":   "code",
+		"app.sol":     "code",
+		"script.tcl":  "code",
+		"doc.rst":     "text",
+		"conf.tf":     "config",
+		"notes.ipynb": "text",
 		"book.xlsx":   "spreadsheet",
 		"report.docx": "doc",
 		"slides.pptx": "presentation",
@@ -480,7 +542,9 @@ func TestExtKind(t *testing.T) {
 		"font.woff2":  "font",
 		"setup.dmg":   "archive",
 		"app.db":      "database",
-		"server.pem":  "key",
+		"server.pem":  "text",
+		"client.key":  "text",
+		"cert.p12":    "key",
 		"redis.conf":  "config",
 		"run.log":     "log",
 		"deploy.sh":   "script",
@@ -598,6 +662,68 @@ func TestFileRowsFollowData(t *testing.T) {
 	}
 	if app.Exists("text:a") {
 		t.Fatal("previous directory's row still shown")
+	}
+}
+
+// TestBucketListLongNameAndOverflow guards the sidebar bucket list against
+// very long names (5x a normal one) and a very large bucket count: rows
+// must stay inside the panel (long names tail-ellipsized) and the list must
+// scroll instead of overflowing.
+func TestBucketListLongNameAndOverflow(t *testing.T) {
+	long := strings.Repeat("bucket-name-", 25) // ~300 chars, ~5x a normal name
+	const panel, panelH, count = 248, 400, 200
+	buckets := make([]string, count)
+	for i := range buckets {
+		buckets[i] = fmt.Sprintf("bucket-%03d-%s", i, long)
+	}
+	app := nsgotest.Start(t, func(cx *core.Scope) core.Node {
+		return core.View{Style: core.Style{Width: core.Pt(panel), Height: core.Pt(panelH), Direction: core.Column},
+			Children: []core.Node{core.Scroll{TestID: "buckets", Style: core.Style{FlexGrow: 1, MinHeight: core.Pt(0)}, Children: []core.Node{
+				core.Each(
+					func() []string { return buckets },
+					func(s string) string { return s },
+					func(row *core.Scope, item func() string, index func() int) core.Node {
+						return core.View{TestID: "row", Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0), Padding: core.Symmetric(7, 10)},
+							Children: []core.Node{
+								ui.IconOf(lucide.Folder, 16, fileColor("dir")),
+								core.Text{TestID: "name", Content: item(), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+									Style: ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)})},
+							}}
+					},
+				),
+			}}},
+		}
+	})
+	scroll := app.WaitFor("id:buckets", time.Second)
+	if h := scroll.Bounds().Size.Height; h > panelH+1 {
+		t.Errorf("bucket panel height %v exceeds %d (content would overflow)", h, panelH)
+	}
+	rows := app.Query("id:row")
+	if len(rows) != count {
+		t.Fatalf("rows = %d, want %d", len(rows), count)
+	}
+	for _, r := range rows[:min(5, len(rows))] {
+		if w := r.Bounds().Size.Width; w > panel {
+			t.Errorf("row width %v exceeds panel %d", w, panel)
+		}
+	}
+	names := app.Query("id:name")
+	if len(names) == 0 {
+		t.Fatal("no name views")
+	}
+	if w := names[0].Bounds().Size.Width; w > panel {
+		t.Errorf("name width %v exceeds panel %d", w, panel)
+	}
+	// The list scrolls: with many buckets the content is taller than the
+	// panel, and scrolling moves the rows up.
+	before := rows[0].Bounds().Origin.Y
+	app.ScrollTo("id:buckets", core.Point{Y: 400})
+	after := app.Query("id:row")
+	if len(after) == 0 {
+		t.Fatal("no rows after scroll")
+	}
+	if after[0].Bounds().Origin.Y >= before {
+		t.Errorf("bucket list did not scroll: first row y %v -> %v", before, after[0].Bounds().Origin.Y)
 	}
 }
 

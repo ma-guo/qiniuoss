@@ -80,20 +80,27 @@ func (s *appState) sidebar(cx *core.Scope) core.Node {
 						if name == "" {
 							name = s.tf("account.name", i+1)
 						}
-						opts = append(opts, ui.Option[int]{Value: i, Label: name})
+						opts = append(opts, ui.Option[int]{Value: i, Label: name + " · " + s.t(providerLabel(a.Provider))})
 					}
 					return opts
 				},
 				Value:       func() int { return s.active.Get() },
 				OnChange:    func(i int) { s.switchAccount(i) },
 				Placeholder: s.t("ph.selectAccount"),
+				Style:       core.Style{Width: core.Pct(100)},
 			},
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8}, Children: []core.Node{
 				ui.Button{Flex: 1, Text: s.t("nav.account"), Icon: lucide.Settings, Variant: ui.ButtonOutline, OnPress: func() { s.openAccountDialog() }},
 				ui.Button{Flex: 1, Text: s.t("action.refresh"), Icon: lucide.RefreshCw, Variant: ui.ButtonOutline, OnPress: func() { s.refreshBuckets() }},
 			}},
 			core.View{Style: core.Style{Height: core.Pt(1), Background: colors.Border(), Margin: core.Edges{Top: 4, Bottom: 4}}},
-			core.Text{Content: s.t("nav.buckets"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			core.Text{ContentFunc: func() string {
+				label := s.t("nav.buckets")
+				if a, ok := s.current(); ok {
+					label += " · " + s.t(providerLabel(a.Provider))
+				}
+				return label
+			}, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			s.bucketList(cx),
 		},
 	}
@@ -110,7 +117,8 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 				func(row *core.Scope, item func() string, _ func() int) core.Node {
 					return core.View{
 						OnPress: func(core.PressEvent) { s.openBucket(item()) },
-						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
+						Tooltip: core.Text{Content: item()},
+						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0),
 							Padding: core.Symmetric(7, 10), CornerRadius: ui.RadiusControl, Cursor: core.CursorPointer},
 						StyleFunc: func() core.Style {
 							c := ui.ColorsOf(row)
@@ -121,7 +129,9 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 						},
 						Children: []core.Node{
 							ui.IconOf(lucide.Folder, 16, fileColor("dir")),
-							core.Text{Content: item(), Style: ui.TypeBody, MaxLines: 1, StyleFunc: ui.Colored(ui.ColorsOf(row).Text)},
+							core.Text{Content: item(), MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
+								Style:     ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}),
+								StyleFunc: ui.Colored(ui.ColorsOf(row).Text)},
 						},
 					}
 				},

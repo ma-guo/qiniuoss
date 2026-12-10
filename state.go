@@ -1,6 +1,7 @@
 package main
 
 import (
+	"cmp"
 	"context"
 	"encoding/json"
 	"fmt"
@@ -269,6 +270,8 @@ type appState struct {
 	errMsg      *core.Signal[string]
 	filter      *core.Signal[string]
 	visible     *core.Memo[[]object]
+	sortCol     *core.Signal[string]
+	sortAsc     *core.Signal[bool]
 
 	selected *core.Signal[map[string]bool]
 	cursor   *core.Signal[string]
@@ -357,6 +360,8 @@ func newState(cx *core.Scope) *appState {
 		status:            core.NewSignal(cx, ""),
 		errMsg:            core.NewSignal(cx, ""),
 		filter:            core.NewSignal(cx, ""),
+		sortCol:           core.NewSignal(cx, ""),
+		sortAsc:           core.NewSignal(cx, true),
 		selected:          core.NewSignalFunc(cx, map[string]bool{}, nil),
 		cursor:            core.NewSignal(cx, ""),
 		showSidebar:       core.NewSignal(cx, false),
@@ -533,16 +538,69 @@ func (s *appState) persist() {
 func (s *appState) computeVisible() []object {
 	objs := s.objects.Get()
 	q := strings.TrimSpace(strings.ToLower(s.filter.Get()))
-	if q == "" {
-		return objs
-	}
-	out := make([]object, 0, len(objs))
-	for _, o := range objs {
-		if strings.Contains(strings.ToLower(o.Key), q) {
-			out = append(out, o)
+	out := objs
+	if q != "" {
+		out = make([]object, 0, len(objs))
+		for _, o := range objs {
+			if strings.Contains(strings.ToLower(o.Key), q) {
+				out = append(out, o)
+			}
 		}
 	}
-	return out
+	col := s.sortCol.Get()
+	if col == "" {
+		return out
+	}
+	// Sort only the loaded rows, leaving the stored order intact.
+	sorted := append([]object(nil), out...)
+	asc := s.sortAsc.Get()
+	sort.SliceStable(sorted, func(i, j int) bool {
+		a, b := sorted[i], sorted[j]
+		if a.Dir != b.Dir {
+			return a.Dir // directories first, in any order
+		}
+		c := compareObjects(a, b, col)
+		if c == 0 {
+			return false
+		}
+		if asc {
+			return c < 0
+		}
+		return c > 0
+	})
+	return sorted
+}
+
+// compareObjects orders two rows by a column: name, size, type (MIME) or
+// time.
+func compareObjects(a, b object, col string) int {
+	switch col {
+	case "name":
+		return cmp.Compare(strings.ToLower(a.Name()), strings.ToLower(b.Name()))
+	case "size":
+		return cmp.Compare(a.Size, b.Size)
+	case "type":
+		return cmp.Compare(strings.ToLower(a.Mime), strings.ToLower(b.Mime))
+	case "time":
+		return cmp.Compare(a.PutTime, b.PutTime)
+	}
+	return 0
+}
+
+// toggleSort cycles a column's sort: none -> ascending -> descending -> none.
+// A different column starts ascending.
+func (s *appState) toggleSort(col string) {
+	if s.sortCol.Get() != col {
+		s.sortCol.Set(col)
+		s.sortAsc.Set(true)
+		return
+	}
+	if s.sortAsc.Get() {
+		s.sortAsc.Set(false)
+		return
+	}
+	s.sortCol.Set("")
+	s.sortAsc.Set(true)
 }
 
 func (s *appState) setStatus(msg string) { s.status.Set(msg) }
@@ -1457,10 +1515,11 @@ func (s *appState) preparePreview(o object) {
 
 func (s *appState) finishPreview(o object, url string) {
 	kind := objectKind(o)
+	text := isPreviewText(o)
 	if o.Size >= previewLocalLimit || !isInlineKind(kind) {
 		// Large or non-inline: stream from the remote URL; text is fetched.
 		s.previewLoading.Set(false)
-		if isTextKind(kind) {
+		if text {
 			s.previewText.Set("加载中…")
 			s.loadPreviewText(url)
 		}
@@ -1491,7 +1550,7 @@ func (s *appState) finishPreview(o object, url string) {
 			case kind == "image" || kind == "video":
 				s.previewTemp = path
 				s.previewPath.Set(path)
-			case isTextKind(kind):
+			case text:
 				b, err := os.ReadFile(path)
 				os.Remove(path)
 				if err != nil {

@@ -374,6 +374,7 @@ func buildCosObjects(prefix string, items []cos.Object, prefixPaths []string) ([
 			Key:     it.Key,
 			Size:    it.Size,
 			Hash:    strings.Trim(it.ETag, "\""),
+			Mime:    guessMime(it.Key),
 			PutTime: parseS3Time(it.LastModified),
 			Class:   it.StorageClass,
 			Dir:     strings.HasSuffix(it.Key, "/"),

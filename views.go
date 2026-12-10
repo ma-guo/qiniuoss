@@ -132,7 +132,7 @@ func (s *appState) selectionBar(cx *core.Scope) core.Node {
 				}
 			}),
 			s.selAction(compact, s.t("action.delete"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(s.activeKeys()) }),
-			ui.IconButton{Icon: lucide.X, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { s.clearSelected(); s.cursor.Set("") }},
+			ui.IconButton{Icon: lucide.Eraser, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { s.clearSelected(); s.cursor.Set("") }},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Text{ContentFunc: func() string {
 				if n := s.selectedCount(); n > 0 {
@@ -202,19 +202,8 @@ func (s *appState) fileList(cx *core.Scope) core.Node {
 	}
 }
 
-// headText / cellText are table columns. The name is a plain flexing
-// text (the pattern the gallery uses); the others are fixed-width and
-// never shrink, so the columns line up.
-func headText(content string, style core.Style, width core.Points, align core.TextAlign) core.Node {
-	if width > 0 {
-		style = style.Merge(core.Style{Width: core.Pt(width), FlexShrink: 0})
-	}
-	if align != 0 {
-		style = style.Merge(core.Style{TextAlign: align})
-	}
-	return core.Text{Content: content, MaxLines: 1, Style: style}
-}
-
+// cellText is a fixed-width table cell that never shrinks and ellipsizes
+// its tail, so the columns line up.
 func cellText(content string, style core.Style, width core.Points, align core.TextAlign, color func() core.Color) core.Node {
 	style = style.Merge(core.Style{Width: core.Pt(width), FlexShrink: 0})
 	if align != 0 {
@@ -232,7 +221,6 @@ func checkCell(child core.Node) core.Node {
 
 func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
-	head := ui.TypeCaption.Merge(core.Style{Color: colors.Muted()})
 	return core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: colGap,
 			Padding: core.Symmetric(6, listInset), BorderWidth: 1, Borders: core.Edges{Bottom: 1}, BorderColor: colors.Border()},
@@ -250,13 +238,51 @@ func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 				},
 			}),
 			core.View{Style: core.Style{Width: core.Pt(colIcon), FlexShrink: 0}},
-			core.Text{Content: s.t("label.name"), Style: head},
-			core.View{Style: core.Style{FlexGrow: 1}},
-			headText(s.t("label.size"), head, colSize, core.TextAlignEnd),
-			colIf(func() bool { return showTypeCol(cx) }, headText(s.t("label.type"), head, colType, 0)),
-			colIf(func() bool { return showTimeCol(cx) }, headText(s.t("label.modified"), head, colTime, 0)),
+			s.sortHead(cx, s.t("label.name"), "name", 0, 0, true),
+			s.sortHead(cx, s.t("label.size"), "size", colSize, core.TextAlignEnd, false),
+			colIf(func() bool { return showTypeCol(cx) }, s.sortHead(cx, s.t("label.type"), "type", colType, 0, false)),
+			colIf(func() bool { return showTimeCol(cx) }, s.sortHead(cx, s.t("label.modified"), "time", colTime, 0, false)),
 			core.View{Style: core.Style{Width: core.Pt(colMenu), FlexShrink: 0}},
 		},
+	}
+}
+
+// sortHead is a column header that sorts the list when pressed: each press
+// cycles none -> ascending -> descending -> none. The active column shows an
+// arrow and the accent color.
+func (s *appState) sortHead(cx *core.Scope, label, col string, width core.Points, align core.TextAlign, grow bool) core.Node {
+	active := func() bool { return s.sortCol.Get() == col }
+	st := core.Style{Direction: core.Row, AlignItems: core.AlignCenter, FlexShrink: 0, Cursor: core.CursorPointer}
+	if grow {
+		st.FlexGrow, st.MinWidth = 1, core.Pt(0)
+	} else {
+		st.Width = core.Pt(width)
+	}
+	if align == core.TextAlignEnd {
+		st.JustifyContent = core.JustifyEnd
+	}
+	return core.View{
+		Style:   st,
+		OnPress: func(core.PressEvent) { s.toggleSort(col) },
+		Children: []core.Node{core.Text{
+			ContentFunc: func() string {
+				if !active() {
+					return label
+				}
+				if s.sortAsc.Get() {
+					return label + " ↑"
+				}
+				return label + " ↓"
+			},
+			MaxLines: 1, Style: ui.TypeCaption,
+			StyleFunc: func() core.Style {
+				colors := ui.ColorsOf(cx)
+				if active() {
+					return core.Style{Color: colors.Accent()} // primary color: label and arrow
+				}
+				return core.Style{Color: colors.Muted()}
+			},
+		}},
 	}
 }
 
@@ -609,7 +635,7 @@ func (s *appState) searchSelectionBar(cx *core.Scope) core.Node {
 				}
 			}),
 			s.selAction(compact, s.t("action.delete"), lucide.Trash, ui.ButtonDanger, true, none, func() { s.requestDelete(q.activeKeys()) }),
-			ui.IconButton{Icon: lucide.X, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { q.clearSelected(); q.cursor.Set("") }},
+			ui.IconButton{Icon: lucide.Eraser, Label: s.t("action.clearSelection"), Disabled: none, OnPress: func() { q.clearSelected(); q.cursor.Set("") }},
 			core.View{Style: core.Style{FlexGrow: 1}},
 			core.Text{ContentFunc: func() string {
 				if n := q.selectedCount(); n > 0 {

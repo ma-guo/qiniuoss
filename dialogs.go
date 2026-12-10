@@ -46,6 +46,23 @@ func dialogKeyboardStyle() core.Style {
 	return core.Style{MarginEnv: core.EnvEdges{Bottom: core.EnvKeyboard}}
 }
 
+// dialogScroll bounds a dialog's content so that, on a window too short for
+// it, the content scrolls inside the surface instead of spilling past the
+// dialog's background. reserve is the room kept for the title, description
+// and footer (and padding) around the content.
+func dialogScroll(cx *core.Scope, reserve core.Points, children []core.Node) []core.Node {
+	return []core.Node{core.Scroll{
+		StyleFunc: func() core.Style {
+			h := cx.Env().Window().Height - 40 - reserve
+			if h < 200 {
+				h = 200
+			}
+			return core.Style{MaxHeight: core.Pt(h), FlexShrink: 1, MinHeight: core.Pt(0)}
+		},
+		Children: children,
+	}}
+}
+
 func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	open, onChange := bind(s.showAccounts)
@@ -60,7 +77,7 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.accounts"), Description: s.t("dialog.accountsDesc"),
-		Children: []core.Node{
+		Children: dialogScroll(cx, 220, []core.Node{
 			core.View{Style: core.Style{Direction: core.Column, Gap: 6}, Children: []core.Node{
 				core.Text{Content: s.t("label.existingAccounts"), Style: ui.TypeLabel, StyleFunc: ui.Colored(colors.Text)},
 				core.Each(
@@ -94,6 +111,7 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 				},
 				Value:    func() string { return providerCode(s.accProvider.Get()) },
 				OnChange: func(v string) { s.accProvider.Set(v) },
+				Style:    core.Style{Width: core.Pct(100)},
 			}),
 			field(s.t("label.name"), ui.Input{Value: func() string { return s.accName.Get() }, OnChange: func(v string) { s.accName.Set(v) }, Placeholder: s.t("ph.accountName")}),
 			field("AccessKey", ui.Input{Value: func() string { return s.accAK.Get() }, OnChange: func(v string) { s.accAK.Set(v) }, Placeholder: "AK"}),
@@ -145,7 +163,7 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 			core.View{Style: core.Style{Direction: core.Row, Gap: 8, JustifyContent: core.JustifyEnd}, Children: []core.Node{
 				ui.Button{Text: s.t("action.new"), Icon: lucide.File, Variant: ui.ButtonGhost, OnPress: func() { s.resetAccountEditor() }},
 			}},
-		},
+		}),
 		Footer: footer(close, s.t("action.close"), ui.Button{Text: s.t("action.save"), Icon: lucide.Save, Variant: ui.ButtonPrimary, OnPress: func() { s.saveAccountEditor() }}),
 	}
 }
@@ -182,10 +200,10 @@ func (s *appState) simpleInputDialog(cx *core.Scope, openSig *core.Signal[bool],
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: title,
-		Children: []core.Node{
+		Children: dialogScroll(cx, 160, []core.Node{
 			core.Text{Content: label, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return value.Get() }, OnChange: func(v string) { value.Set(v) }, OnSubmit: func(string) { confirm() }, AutoFocus: true},
-		},
+		}),
 		Footer: footer(func() { openSig.Set(false) }, s.t("action.cancel"), ui.Button{Text: s.t("action.ok"), Variant: ui.ButtonPrimary, OnPress: confirm}),
 	}
 }
@@ -197,11 +215,11 @@ func (s *appState) renameDialog(cx *core.Scope) core.Node {
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: s.t("action.rename"),
 		DescriptionFunc: func() string { return s.target.Get().Key },
-		Children: []core.Node{
+		Children: dialogScroll(cx, 200, []core.Node{
 			core.Text{Content: s.t("label.newName"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return s.renameValue.Get() }, OnChange: func(v string) { s.renameValue.Set(v) },
 				OnSubmit: func(string) { s.applyRename() }, AutoFocus: true},
-		},
+		}),
 		Footer: footer(func() { s.showRename.Set(false) }, s.t("action.cancel"), ui.Button{Text: s.t("action.rename"), Variant: ui.ButtonPrimary, OnPress: func() { s.applyRename() }}),
 	}
 }
@@ -233,7 +251,7 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 			}
 			return s.tf("status.itemsFew", n)
 		},
-		Children: []core.Node{
+		Children: dialogScroll(cx, 260, []core.Node{
 			core.Text{Content: s.t("label.destBucket"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Select[string]{
 				OptionsFunc: func() []ui.Option[string] {
@@ -246,6 +264,7 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 				},
 				Value:    func() string { return s.copyBucket.Get() },
 				OnChange: func(v string) { s.copyBucket.Set(v); s.loadDirTree(v) },
+				Style:    core.Style{Width: core.Pct(100)},
 			},
 			core.Text{Content: s.t("label.destPrefix"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
 			ui.Input{Value: func() string { return s.copyPrefix.Get() }, OnChange: func(v string) { s.copyPrefix.Set(v) }, Placeholder: "如 backup/2024/"},
@@ -274,7 +293,7 @@ func (s *appState) copyMoveDialog(cx *core.Scope) core.Node {
 						}}
 				},
 			},
-		},
+		}),
 		Footer: footer(func() { s.showCopyMove.Set(false) }, s.t("action.cancel"), ui.Button{
 			TextFunc: func() string {
 				if s.copyIsMove.Get() {
@@ -298,7 +317,7 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: s.t("action.preview"),
 		DescriptionFunc: func() string { return s.target.Get().Key },
-		Children: []core.Node{
+		Children: dialogScroll(cx, 220, []core.Node{
 			core.Show{When: func() bool { return s.previewErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return s.previewErr.Get() }, Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Danger)}
 			}},
@@ -312,6 +331,13 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 				o := s.target.Get()
 				local := s.previewPath.Get()
 				url := s.previewURL.Get()
+				if isPreviewText(o) {
+					return core.Scroll{
+						Style: core.Style{MaxHeight: core.Pt(360), Background: colors.Field(), CornerRadius: ui.RadiusControl, Padding: core.All(10)},
+						Children: []core.Node{core.Text{ContentFunc: func() string { return s.previewText.Get() },
+							Style: ui.TypeCode, Selectable: core.SelectableOn}},
+					}
+				}
 				switch objectKind(o) {
 				case "image":
 					src := url
@@ -328,19 +354,13 @@ func (s *appState) previewDialog(cx *core.Scope) core.Node {
 					return core.Video{Source: src, Controls: true, Style: core.Style{Width: core.Pct(100), Height: core.Pt(360)}}
 				case "audio":
 					return core.Text{Content: s.t("preview.audioHint"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
-				case "text":
-					return core.Scroll{
-						Style: core.Style{MaxHeight: core.Pt(360), Background: colors.Field(), CornerRadius: ui.RadiusControl, Padding: core.All(10)},
-						Children: []core.Node{core.Text{ContentFunc: func() string { return s.previewText.Get() },
-							Style: ui.TypeCode, Selectable: core.SelectableOn}},
-					}
 				case "pdf":
 					return core.Text{Content: s.t("preview.pdfHint"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 				default:
 					return core.Text{Content: s.t("preview.unsupported"), Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Muted)}
 				}
 			}},
-		},
+		}),
 		Footer: []core.Node{
 			ui.Button{Text: s.t("action.close"), Variant: ui.ButtonGhost, OnPress: func() { s.closePreview() }},
 			ui.Button{Text: s.t("action.openInBrowser"), Icon: lucide.ExternalLink, Variant: ui.ButtonOutline, OnPress: func() {
@@ -366,7 +386,7 @@ func (s *appState) detailsDialog(cx *core.Scope) core.Node {
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.details"),
-		Children: []core.Node{core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
+		Children: dialogScroll(cx, 200, []core.Node{core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
 			row("Key", s.target.Get().Key),
 			row("大小", fmt.Sprintf("%s (%d 字节)", humanSize(s.target.Get().Size), s.target.Get().Size)),
 			row("MIME", s.target.Get().Mime),
@@ -374,7 +394,7 @@ func (s *appState) detailsDialog(cx *core.Scope) core.Node {
 			row(s.t("label.storageClass"), s.storageClassLabel(s.target.Get().Class)),
 			row(s.t("label.uploaded"), formatPutTime(s.target.Get().PutTime)),
 			row("EndUser", s.target.Get().EndUser),
-		}}},
+		}}}),
 		Footer: footer(func() { s.showDetails.Set(false) }, s.t("action.close"), nil),
 	}
 }

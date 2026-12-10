@@ -2,6 +2,8 @@ package main
 
 import (
 	"fmt"
+	"mime"
+	"path/filepath"
 	"sort"
 	"strconv"
 	"strings"
@@ -373,6 +375,22 @@ func normalizeDomain(d string) string {
 	return d
 }
 
+// guessMime infers a media type from a key's extension. Providers whose
+// list results carry no content type (Tencent COS, Alibaba OSS) use it to
+// fill the file list's type column; it is not the server's stored type.
+func guessMime(key string) string {
+	if key == "" || strings.HasSuffix(key, "/") {
+		return ""
+	}
+	if t := mime.TypeByExtension(strings.ToLower(filepath.Ext(key))); t != "" {
+		if i := strings.IndexByte(t, ';'); i >= 0 {
+			t = strings.TrimSpace(t[:i])
+		}
+		return t
+	}
+	return ""
+}
+
 // objectKind classifies an object into a file-type category used to pick
 // its icon and preview. The extension is tried first, then the MIME type.
 func objectKind(o object) string {
@@ -397,6 +415,26 @@ func isTextKind(kind string) bool {
 // isInlineKind reports whether a category can be previewed in the dialog.
 func isInlineKind(kind string) bool {
 	return kind == "image" || kind == "video" || isTextKind(kind)
+}
+
+// isPreviewText reports whether the preview shows an object as text: a
+// text-like extension, a text/* media type, or a plain-text table
+// (CSV/TSV), even when its kind is not exactly "text".
+func isPreviewText(o object) bool {
+	if o.Dir {
+		return false
+	}
+	if isTextKind(objectKind(o)) {
+		return true
+	}
+	if strings.HasPrefix(strings.ToLower(o.Mime), "text/") {
+		return true
+	}
+	switch strings.ToLower(filepath.Ext(o.Key)) {
+	case ".csv", ".tsv":
+		return true
+	}
+	return false
 }
 
 func extKind(key string) string {
@@ -431,7 +469,13 @@ func extKind(key string) string {
 		".go", ".py", ".pyw", ".rb", ".php", ".java", ".kt", ".kts", ".scala", ".rs", ".c", ".h",
 		".cc", ".cpp", ".cxx", ".hpp", ".hxx", ".cs", ".swift", ".m", ".mm", ".lua", ".dart", ".r",
 		".pl", ".pm", ".ex", ".exs", ".erl", ".hrl", ".hs", ".clj", ".cljs", ".groovy", ".sql",
-		".proto", ".graphql", ".gql", ".asm", ".s", ".vb", ".pas", ".fs":
+		".proto", ".graphql", ".gql", ".asm", ".s", ".vb", ".pas", ".fs", ".fsi", ".fsx",
+		".zig", ".nim", ".nims", ".cr", ".jl", ".elm", ".purs", ".sol", ".v", ".sv", ".svh",
+		".vhd", ".vhdl", ".raku", ".rakumod", ".p6", ".tcl", ".awk", ".lisp", ".lsp", ".cl",
+		".el", ".scm", ".ss", ".rkt", ".ml", ".mli", ".mll", ".mly", ".d", ".di", ".gleam",
+		".odin", ".nu", ".nushell", ".ahk", ".applescript", ".f90", ".f95", ".f03", ".f08",
+		".for", ".cob", ".cbl", ".ada", ".adb", ".ads", ".pp", ".q", ".ktm",
+		".cshtml", ".razor", ".svelte", ".astro", ".mermaid", ".mmd", ".tla":
 		return "code"
 	// spreadsheets
 	case ".csv", ".tsv", ".xls", ".xlsx", ".ods", ".numbers":
@@ -458,9 +502,11 @@ func extKind(key string) string {
 		return "app"
 	case ".db", ".sqlite", ".sqlite3", ".mdb", ".accdb":
 		return "database"
-	case ".pem", ".key", ".crt", ".cer", ".p12", ".pfx", ".pub", ".asc", ".gpg":
+	case ".p12", ".pfx", ".gpg", ".der":
 		return "key"
-	case ".ini", ".conf", ".cfg", ".toml", ".yaml", ".yml", ".env", ".properties", ".plist", ".lock":
+	case ".ini", ".conf", ".cfg", ".toml", ".yaml", ".yml", ".env", ".properties", ".plist", ".lock",
+		".tf", ".tfvars", ".hcl", ".nix", ".gradle", ".cmake", ".editorconfig", ".bicep", ".mk", ".mak",
+		".gitignore", ".gitattributes", ".dockerignore":
 		return "config"
 	case ".log":
 		return "log"
@@ -472,7 +518,9 @@ func extKind(key string) string {
 		return "calendar"
 	case ".vcf", ".vcard":
 		return "contact"
-	case ".txt", ".text", ".nfo", ".srt", ".vtt", ".cue":
+	case ".txt", ".text", ".nfo", ".srt", ".vtt", ".cue",
+		".tex", ".latex", ".bib", ".rst", ".org", ".adoc", ".asciidoc", ".textile", ".ipynb",
+		".pem", ".key", ".crt", ".cer", ".csr", ".pub", ".asc":
 		return "text"
 	}
 	return "other"

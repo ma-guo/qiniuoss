@@ -396,6 +396,7 @@ func buildOssObjects(prefix string, items []oss.ObjectProperties, prefixPaths []
 			Key:     it.Key,
 			Size:    it.Size,
 			Hash:    strings.Trim(it.ETag, "\""),
+			Mime:    guessMime(it.Key),
 			PutTime: put,
 			Class:   it.StorageClass,
 			Dir:     strings.HasSuffix(it.Key, "/"),
