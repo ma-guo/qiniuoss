@@ -108,9 +108,14 @@ func (s *appState) createBucketConfirm() {
 		s.fail(fmt.Errorf("当前后端不支持创建存储空间"))
 		return
 	}
-	name := trimSpace(s.bkName.Get())
+	// 三家厂商都只允许小写字母、数字与连字符，故先归一化为小写再校验。
+	name := strings.ToLower(trimSpace(s.bkName.Get()))
 	if name == "" {
 		s.errMsg.Set(s.t("error.bucketNameRequired"))
+		return
+	}
+	if !validBucketName(name) {
+		s.errMsg.Set(s.t("error.bucketNameInvalid"))
 		return
 	}
 	region := trimSpace(s.bkRegion.Get())
@@ -370,6 +375,27 @@ func (s *appState) deleteBucketDialog(cx *core.Scope) core.Node {
 		Footer: footer(func() { s.deleteBucketName.Set(""); s.showDeleteBucket.Set(false) }, s.t("action.cancel"),
 			ui.Button{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.ButtonDanger, OnPress: func() { s.confirmDeleteBucket() }}),
 	}
+}
+
+// validBucketName 报告桶名是否符合三家厂商的规则：仅小写字母、数字与连字符，
+// 以字母或数字开头和结尾，长度 3–63。
+func validBucketName(name string) bool {
+	if len(name) < 3 || len(name) > 63 {
+		return false
+	}
+	for i := 0; i < len(name); i++ {
+		c := name[i]
+		switch {
+		case c >= 'a' && c <= 'z', c >= '0' && c <= '9':
+		case c == '-':
+			if i == 0 || i == len(name)-1 {
+				return false
+			}
+		default:
+			return false
+		}
+	}
+	return true
 }
 
 // orDash 显示值，为空时显示破折号。

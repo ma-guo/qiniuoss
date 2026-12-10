@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "请选择要刷新 CDN 的文件"
 "status.cdnRefreshing": "正在提交 CDN 刷新…"
 "status.cdnRefreshed": "已提交 CDN 刷新：%d 条"
-"action.newBucket": "新建空间"
+"action.newBucket": "新建"
 "dialog.newBucket": "新建存储空间"
 "dialog.newBucketDesc": "填写名称、区域与读写权限后创建。"
 "label.bucketName": "名称"
@@ -215,3 +215,4 @@
 "action.exportCSV": "导出 CSV"
 "status.linksCopied": "已复制 %d 条链接"
 "status.exportedTo": "已导出到 %s"
+"error.bucketNameInvalid": "空间名称只能包含小写字母、数字和连字符，且以字母或数字开头和结尾（3–63 个字符）"

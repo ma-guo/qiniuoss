@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "CDN에서 새로 고침할 파일을 선택하세요"
 "status.cdnRefreshing": "CDN 새로 고침 제출 중…"
 "status.cdnRefreshed": "CDN 새로 고침 제출: %d건"
-"action.newBucket": "버킷 만들기"
+"action.newBucket": "새로 만들기"
 "dialog.newBucket": "버킷 만들기"
 "dialog.newBucketDesc": "이름, 리전 및 접근 권한을 설정하여 만듭니다."
 "label.bucketName": "이름"
@@ -215,3 +215,4 @@
 "action.exportCSV": "CSV 내보내기"
 "status.linksCopied": "링크 %d개를 복사했습니다"
 "status.exportedTo": "%s(으)로 내보냈습니다"
+"error.bucketNameInvalid": "버킷 이름은 소문자, 숫자, 하이픈만 사용할 수 있으며 영숫자로 시작하고 끝나야 합니다(3~63자)"

@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "Select files to refresh on the CDN"
 "status.cdnRefreshing": "Submitting CDN refresh…"
 "status.cdnRefreshed": "Submitted %d CDN refresh(es)"
-"action.newBucket": "New bucket"
+"action.newBucket": "New"
 "dialog.newBucket": "New bucket"
 "dialog.newBucketDesc": "Set the name, region and access to create it."
 "label.bucketName": "Name"
@@ -215,3 +215,4 @@
 "action.exportCSV": "Export CSV"
 "status.linksCopied": "Copied %d links"
 "status.exportedTo": "Exported to %s"
+"error.bucketNameInvalid": "Bucket names may contain only lowercase letters, digits and hyphens, and must start and end with a letter or digit (3–63 characters)"

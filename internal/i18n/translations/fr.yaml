@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "Sélectionnez les fichiers à actualiser sur le CDN"
 "status.cdnRefreshing": "Envoi de l'actualisation CDN…"
 "status.cdnRefreshed": "%d actualisation(s) CDN envoyée(s)"
-"action.newBucket": "Nouveau bucket"
+"action.newBucket": "Nouveau"
 "dialog.newBucket": "Créer un bucket"
 "dialog.newBucketDesc": "Définissez le nom, la région et l'accès."
 "label.bucketName": "Nom"
@@ -215,3 +215,4 @@
 "action.exportCSV": "Exporter CSV"
 "status.linksCopied": "%d liens copiés"
 "status.exportedTo": "Exporté vers %s"
+"error.bucketNameInvalid": "Les noms de bucket ne peuvent contenir que des minuscules, des chiffres et des tirets, et doivent commencer et finir par une lettre ou un chiffre (3 à 63 caractères)"

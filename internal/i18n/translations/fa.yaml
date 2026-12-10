@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "فایل‌هایی را برای بازخوانی در CDN انتخاب کنید"
 "status.cdnRefreshing": "در حال ارسال بازخوانی CDN…"
 "status.cdnRefreshed": "%d بازخوانی CDN ارسال شد"
-"action.newBucket": "ایجاد فضا"
+"action.newBucket": "جدید"
 "dialog.newBucket": "فضای ذخیره‌سازی جدید"
 "dialog.newBucketDesc": "نام، منطقه و دسترسی را تعیین کنید."
 "label.bucketName": "نام"
@@ -215,3 +215,4 @@
 "action.exportCSV": "خروجی CSV"
 "status.linksCopied": "%d پیوند رونوشت شد"
 "status.exportedTo": "خروجی در %s"
+"error.bucketNameInvalid": "نام فضا فقط می‌تواند شامل حروف کوچک، رقم و خط تیره باشد و باید با حرف یا رقم شروع و پایان یابد (۳ تا ۶۳ نویسه)"

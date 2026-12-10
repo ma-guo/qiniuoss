@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "Wybierz pliki do odświeżenia w CDN"
 "status.cdnRefreshing": "Przesyłanie odświeżenia CDN…"
 "status.cdnRefreshed": "Przesłano %d odświeżeń CDN"
-"action.newBucket": "Utwórz przestrzeń"
+"action.newBucket": "Nowy"
 "dialog.newBucket": "Nowa przestrzeń"
 "dialog.newBucketDesc": "Podaj nazwę, region i dostęp."
 "label.bucketName": "Nazwa"
@@ -215,3 +215,4 @@
 "action.exportCSV": "Eksportuj CSV"
 "status.linksCopied": "Skopiowano %d linków"
 "status.exportedTo": "Wyeksportowano do %s"
+"error.bucketNameInvalid": "Nazwa przestrzeni może zawierać tylko małe litery, cyfry i myślniki i musi zaczynać się i kończyć literą lub cyfrą (3–63 znaki)"

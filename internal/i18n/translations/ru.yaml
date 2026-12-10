@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "Выберите файлы для обновления в CDN"
 "status.cdnRefreshing": "Отправка обновления CDN…"
 "status.cdnRefreshed": "Отправлено обновлений CDN: %d"
-"action.newBucket": "Создать хранилище"
+"action.newBucket": "Создать"
 "dialog.newBucket": "Создание хранилища"
 "dialog.newBucketDesc": "Укажите имя, регион и доступ."
 "label.bucketName": "Имя"
@@ -215,3 +215,4 @@
 "action.exportCSV": "Экспорт CSV"
 "status.linksCopied": "Скопировано ссылок: %d"
 "status.exportedTo": "Экспортировано в %s"
+"error.bucketNameInvalid": "Имя хранилища может содержать только строчные буквы, цифры и дефисы и должно начинаться и заканчиваться буквой или цифрой (3–63 символа)"

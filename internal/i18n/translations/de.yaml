@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "Wählen Sie Dateien zum Aktualisieren im CDN"
 "status.cdnRefreshing": "CDN-Aktualisierung wird übermittelt…"
 "status.cdnRefreshed": "%d CDN-Aktualisierung(en) übermittelt"
-"action.newBucket": "Speicherplatz erstellen"
+"action.newBucket": "Neu"
 "dialog.newBucket": "Speicherplatz erstellen"
 "dialog.newBucketDesc": "Name, Region und Zugriff festlegen."
 "label.bucketName": "Name"
@@ -215,3 +215,4 @@
 "action.exportCSV": "CSV exportieren"
 "status.linksCopied": "%d Links kopiert"
 "status.exportedTo": "Exportiert nach %s"
+"error.bucketNameInvalid": "Speicherplatznamen dürfen nur Kleinbuchstaben, Ziffern und Bindestriche enthalten und müssen mit einem Buchstaben oder einer Ziffer beginnen und enden (3–63 Zeichen)"

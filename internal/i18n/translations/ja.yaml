@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "CDN で更新するファイルを選択してください"
 "status.cdnRefreshing": "CDN 更新を送信中…"
 "status.cdnRefreshed": "CDN 更新を送信しました：%d 件"
-"action.newBucket": "バケットを作成"
+"action.newBucket": "新規"
 "dialog.newBucket": "バケットの作成"
 "dialog.newBucketDesc": "名前・地域・アクセス権を設定して作成します。"
 "label.bucketName": "名前"
@@ -215,3 +215,4 @@
 "action.exportCSV": "CSV を書き出す"
 "status.linksCopied": "%d 件のリンクをコピーしました"
 "status.exportedTo": "%s に書き出しました"
+"error.bucketNameInvalid": "バケット名は小文字英数字とハイフンのみ使用でき、先頭と末尾は英数字である必要があります（3〜63 文字）"

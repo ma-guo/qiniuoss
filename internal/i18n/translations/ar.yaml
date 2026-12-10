@@ -151,7 +151,7 @@
 "error.selectFileForCDN": "اختر الملفات لتحديثها في CDN"
 "status.cdnRefreshing": "جارٍ إرسال تحديث CDN…"
 "status.cdnRefreshed": "تم إرسال %d تحديث CDN"
-"action.newBucket": "إنشاء مساحة"
+"action.newBucket": "جديد"
 "dialog.newBucket": "مساحة جديدة"
 "dialog.newBucketDesc": "حدّد الاسم والمنطقة والوصول."
 "label.bucketName": "الاسم"
@@ -215,3 +215,4 @@
 "action.exportCSV": "تصدير CSV"
 "status.linksCopied": "تم نسخ %d رابطًا"
 "status.exportedTo": "تم التصدير إلى %s"
+"error.bucketNameInvalid": "يمكن أن يحتوي اسم المساحة على أحرف صغيرة وأرقام وشرطات فقط، ويجب أن يبدأ وينتهي بحرف أو رقم (3–63 حرفًا)"
