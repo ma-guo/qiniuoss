@@ -4,6 +4,7 @@ import (
 	"fmt"
 	"strings"
 
+	"github.com/nsgo-dev/nsgo/base"
 	"github.com/nsgo-dev/nsgo/core"
 	"github.com/nsgo-dev/nsgo/icons/lucide"
 	"github.com/nsgo-dev/nsgo/ui"
@@ -259,6 +260,27 @@ func (s *appState) fileListHeader(cx *core.Scope) core.Node {
 	}
 }
 
+// rowMenuItems is the file-operations menu for an object, shared by a row's
+// "more" button and its right-click context menu. canOpen adds the "open"
+// action (entering a folder or previewing a file).
+func (s *appState) rowMenuItems(o object, canOpen bool) []core.Node {
+	items := make([]core.Node, 0, 10)
+	if canOpen {
+		items = append(items, ui.MenuItem{Text: s.t("action.open"), Icon: lucide.FolderOpen, OnSelect: func() { s.activate(o) }})
+	}
+	return append(items,
+		ui.MenuItem{Text: s.t("action.preview"), Icon: lucide.Eye, OnSelect: func() { s.previewObject(o) }, Disabled: func() bool { return o.Dir }},
+		ui.MenuItem{Text: s.t("action.details"), Icon: lucide.Info, OnSelect: func() { s.showDetailsFor(o) }, Disabled: func() bool { return o.Dir }},
+		ui.MenuItem{Text: s.t("action.download"), Icon: lucide.Download, OnSelect: func() { s.downloadObject(o) }, Disabled: func() bool { return o.Dir }},
+		ui.MenuItem{Text: s.t("action.copyLink"), Icon: lucide.Link, OnSelect: func() { s.copyLink(o) }, Disabled: func() bool { return o.Dir }},
+		ui.MenuItem{Text: s.t("action.openInBrowser"), Icon: lucide.ExternalLink, OnSelect: func() { s.openInBrowser(o) }, Disabled: func() bool { return o.Dir }},
+		ui.MenuItem{Text: s.t("action.rename"), Icon: lucide.Pencil, OnSelect: func() { s.showRenameFor(o) }},
+		ui.MenuItem{Text: s.t("action.copyToMenu"), Icon: lucide.Copy, OnSelect: func() { s.showCopyMoveFor(o, false) }},
+		ui.MenuItem{Text: s.t("action.moveToMenu"), Icon: lucide.ArrowLeftRight, OnSelect: func() { s.showCopyMoveFor(o, true) }},
+		ui.MenuItem{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.MenuItemDanger, OnSelect: func() { s.requestDelete([]string{o.Key}) }},
+	)
+}
+
 func (s *appState) fileRow(cx *core.Scope, o object) core.Node {
 	colors := ui.ColorsOf(cx)
 	kind := "file"
@@ -274,22 +296,11 @@ func (s *appState) fileRow(cx *core.Scope, o object) core.Node {
 	menu := core.View{
 		Style: core.Style{Width: core.Pt(colMenu), FlexShrink: 0, Direction: core.Row, AlignItems: core.AlignCenter, JustifyContent: core.JustifyEnd},
 		Children: []core.Node{ui.Menu{
-			Trigger: ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Size: ui.SizeSmall, Label: s.t("action.more")},
-			Children: []core.Node{
-				ui.MenuItem{Text: s.t("action.open"), Icon: lucide.FolderOpen, OnSelect: func() { s.activate(o) }},
-				ui.MenuItem{Text: s.t("action.preview"), Icon: lucide.Eye, OnSelect: func() { s.previewObject(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("action.details"), Icon: lucide.Info, OnSelect: func() { s.showDetailsFor(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("action.download"), Icon: lucide.Download, OnSelect: func() { s.downloadObject(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("action.copyLink"), Icon: lucide.Link, OnSelect: func() { s.copyLink(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("action.openInBrowser"), Icon: lucide.ExternalLink, OnSelect: func() { s.openInBrowser(o) }, Disabled: func() bool { return o.Dir }},
-				ui.MenuItem{Text: s.t("action.rename"), Icon: lucide.Pencil, OnSelect: func() { s.showRenameFor(o) }},
-				ui.MenuItem{Text: s.t("action.copyToMenu"), Icon: lucide.Copy, OnSelect: func() { s.showCopyMoveFor(o, false) }},
-				ui.MenuItem{Text: s.t("action.moveToMenu"), Icon: lucide.ArrowLeftRight, OnSelect: func() { s.showCopyMoveFor(o, true) }},
-				ui.MenuItem{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.MenuItemDanger, OnSelect: func() { s.requestDelete([]string{o.Key}) }},
-			},
+			Trigger:  ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Size: ui.SizeSmall, Label: s.t("action.more")},
+			Children: s.rowMenuItems(o, true),
 		}},
 	}
-	return core.View{
+	row := core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: colGap, Width: core.Pct(100), BoxSizing: core.BorderBox, Padding: core.Edges{Left: listInset, Right: listInset}, Cursor: core.CursorPointer},
 		StyleFunc: func() core.Style {
 			c := ui.ColorsOf(cx)
@@ -316,6 +327,16 @@ func (s *appState) fileRow(cx *core.Scope, o object) core.Node {
 			colIf(func() bool { return showTypeCol(cx) }, cellText(o.Mime, ui.TypeCaption, colType, 0, colors.Muted)),
 			colIf(func() bool { return showTimeCol(cx) }, cellText(formatPutTime(o.PutTime), ui.TypeCaption, colTime, 0, colors.Muted)),
 			menu,
+		},
+	}
+	return ui.ContextMenu{
+		Style:    core.Style{Width: core.Pct(100)},
+		Trigger:  row,
+		Children: s.rowMenuItems(o, true),
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if open {
+				s.cursor.Set(o.Key)
+			}
 		},
 	}
 }
@@ -737,7 +758,8 @@ func (s *appState) searchRow(row *core.Scope, o object) core.Node {
 	q := s.search
 	size := displaySize(o.Size, q.readable.Get())
 	kind := objectKind(o)
-	return core.View{
+	items := s.rowMenuItems(o, false)
+	body := core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: colGap, Width: core.Pct(100), BoxSizing: core.BorderBox, Padding: core.Edges{Left: listInset, Right: listInset}, Cursor: core.CursorPointer},
 		StyleFunc: func() core.Style {
 			c := ui.ColorsOf(row)
@@ -763,6 +785,16 @@ func (s *appState) searchRow(row *core.Scope, o object) core.Node {
 			cellText(size, ui.TypeCaption, colSize, core.TextAlignEnd, colors.Text),
 			colIf(func() bool { return showTypeCol(row) }, cellText(o.Mime, ui.TypeCaption, colType, 0, colors.Muted)),
 			colIf(func() bool { return showTimeCol(row) }, cellText(formatPutTime(o.PutTime), ui.TypeCaption, colTime, 0, colors.Muted)),
+		},
+	}
+	return ui.ContextMenu{
+		Style:    core.Style{Width: core.Pct(100)},
+		Trigger:  body,
+		Children: items,
+		OnOpenChange: func(open bool, _ base.Reason) {
+			if open {
+				q.cursor.Set(o.Key)
+			}
 		},
 	}
 }
