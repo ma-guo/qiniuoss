@@ -2,11 +2,13 @@
 
 基于 [NSGo](https://nsgo.dev/zh/) 构建的多云对象存储桌面管理工具，支持 **七牛云 Kodo**、**腾讯云 COS**、**阿里云 OSS**。
 
-- 安装显示名：**OSS 管理**（通过 `locales/en.yaml` 的 `appName` 设置）
+- 安装显示名：**OSS 管理**（通过 `internal/i18n/locales/en.yaml` 的 `appName` 设置）
 - 窗口标题：OSS 管理
 - 包名 / Bundle ID：`com.maguo.qiniuoss`
 - 产物文件名：`qiniuoss`（`nsgo.yaml` 的 `name`）
 - 支持平台：NSGo 可打包的全部平台（macOS / Windows / Linux / iOS / Android / Web / TUI 等）
+
+> 与官方客户端（七牛 Kodo Browser、腾讯 COSBrowser、阿里 ossbrowser）的功能对照与可完善项，见 [`docs/FEATURE-COMPARISON.md`](docs/FEATURE-COMPARISON.md)。
 
 ---
 
@@ -140,22 +142,30 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 
 ```
 .
-├── app.go           # 入口、根布局、侧栏、标题栏、调试面板、账户编辑
-├── views.go         # 浏览/搜索视图、文件列表、上传列表、响应式布局
-├── dialogs.go       # 各类对话框（账户、上传、重命名、复制移动、预览、详情、删除）
-├── state.go         # 应用状态、选择/光标、上传队列、搜索扫描、目录树、取链
-├── model.go         # 数据模型、类型识别、过滤与导出、时间/大小解析
-├── storage.go       # 存储后端接口 + 通用下载/读取
-├── client.go        # 按账户类型选择后端 + 区域/端点工具 + S3 预签名封装
-├── qiniu.go         # 七牛 SDK 封装（列桶/列文件/增删改/上传/下载）
-├── cos.go           # 腾讯云 COS 官方 SDK 封装（管理操作）
-├── oss.go           # 阿里云 OSS 官方 SDK 封装（管理操作）
-├── s3.go            # 七牛 S3 端点发现 + AWS SigV4 预签名、管理 API 原始调用（调试）
-├── i18n.go          # 多语言加载与翻译（源语言 zh，回退链）
-├── translations/    # 每种语言一个 YAML 文件（en.yaml、ja.yaml…，key 为英文语义）
-├── nsgo.yaml        # 应用名 / id / 目标平台（id: com.maguo.qiniuoss）
+├── main.go          # 入口（nsgo.Run(ui.Root, …)）
+├── nsgo.yaml        # 应用名 / id / 目标平台 / i18n 目录（id: com.maguo.qiniuoss）
 ├── Makefile         # 常用命令（build / dev / test / i18n / clean…）
-└── assets/          # 应用图标（Icon.png / AppIcon.icns）
+├── docs/            # 文档（FEATURE-COMPARISON.md：与官方客户端的功能对照与路线图）
+├── assets/          # 应用图标（Icon.png / AppIcon.icns）
+└── internal/
+    ├── ui/          # UI 与状态层
+    │   ├── app.go         # 根布局、侧栏、标题栏、调试面板、账户编辑
+    │   ├── views.go       # 浏览/搜索视图、文件列表、上传列表、响应式布局
+    │   ├── dialogs.go     # 各类对话框（账户、桶、属性、迁移、预览、详情、删除…）
+    │   ├── state.go       # 应用状态、选择/光标、上传队列、搜索扫描、目录树、取链
+    │   ├── storage_bridge.go  # 存储层的类型别名/包装与客户端适配器
+    │   ├── bucket_ui.go / object_props_ui.go / migrate_ui.go / image_ui.go / share_ui.go  # 各功能 UI
+    │   ├── regions.go / storageclass.go  # 地域列表与存储类型
+    │   └── i18n.go        # 多语言桥接（转到 internal/i18n）
+    ├── storage/     # 对象存储后端与数据模型
+    │   ├── model.go / client.go / storage.go  # 数据模型、后端接口、通用收发
+    │   ├── qiniu.go / cos.go / oss.go         # 三家 SDK 封装
+    │   ├── s3.go / cdn.go                     # S3 预签名、CDN 刷新
+    │   └── bucket.go / object_props.go        # 桶管理、对象属性能力
+    └── i18n/        # 多语言
+        ├── i18n.go            # 加载/翻译（源语言 zh，回退链）
+        ├── translations/      # 每种语言一个 YAML（en.yaml、ja.yaml…，key 为英文语义）
+        └── locales/           # NSGo 目录：应用名 appName + 组件译文（生成 catalog_gen.go）
 ```
 
 ---
