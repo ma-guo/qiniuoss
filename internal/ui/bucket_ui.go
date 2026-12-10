@@ -326,6 +326,7 @@ func (s *appState) bucketInfoDialog(cx *core.Scope) core.Node {
 		}, Else: func(cx *core.Scope) core.Node { return core.View{} }},
 		core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
 			row(s.t("label.bucketName"), s.bucketInfoName.Get()),
+			row(s.t("label.bucketNote"), orDash(s.bucketMetaOf(s.bucketInfoName.Get()).Note)),
 			row(s.t("label.bucketRegion"), orDash(s.bkInfo.Get().Region)),
 			row(s.t("label.bucketACL"), s.t(aclLabelKey(s.bkInfo.Get().ACL))),
 			row(s.t("field.created"), bucketCreatedTime(s.bkInfo.Get().Created)),
