@@ -133,3 +133,8 @@
 "preview.audioHint": "Audiodateien über die Schaltfläche unten im Browser öffnen."
 "preview.pdfHint": "PDF-Dateien über die Schaltfläche unten im Browser öffnen."
 "preview.unsupported": "Dieser Typ kann nicht eingebettet angezeigt werden; im Browser öffnen."
+"action.fetchRegions": "Regionen laden"
+"status.fetchingRegions": "Regionen werden geladen…"
+"status.regionsFetched": "%d Regionen geladen"
+"status.noMatchingRegion": "Keine passende Region"
+"error.regionAutoUnsupported": "Für diesen Kontotyp können Regionen nicht automatisch geladen werden; bitte manuell eingeben."

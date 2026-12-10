@@ -133,3 +133,8 @@
 "preview.audioHint": "الصوت: استخدم الزر أدناه لفتحه في المتصفح."
 "preview.pdfHint": "ملفات PDF: استخدم الزر أدناه لفتحها في المتصفح."
 "preview.unsupported": "لا يمكن معاينة هذا النوع مضمّناً؛ افتحه في المتصفح."
+"action.fetchRegions": "تحميل المناطق"
+"status.fetchingRegions": "جارٍ تحميل المناطق…"
+"status.regionsFetched": "تم تحميل %d منطقة"
+"status.noMatchingRegion": "لا توجد منطقة مطابقة"
+"error.regionAutoUnsupported": "هذا النوع من الحسابات لا يدعم تحميل المناطق تلقائياً؛ أدخلها يدوياً."

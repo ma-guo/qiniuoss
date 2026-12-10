@@ -133,3 +133,8 @@
 "preview.audioHint": "音频文件请点击下方按钮在浏览器中打开。"
 "preview.pdfHint": "PDF 文件请点击下方按钮在浏览器中打开。"
 "preview.unsupported": "该类型暂不支持内嵌预览，可在浏览器中打开。"
+"action.fetchRegions": "获取区域"
+"status.fetchingRegions": "正在获取区域…"
+"status.regionsFetched": "已获取 %d 个区域"
+"status.noMatchingRegion": "无匹配区域"
+"error.regionAutoUnsupported": "该账户类型暂不支持自动获取区域，请手动填写。"

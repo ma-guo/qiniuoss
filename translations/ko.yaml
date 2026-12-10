@@ -133,3 +133,8 @@
 "preview.audioHint": "오디오 파일은 아래 버튼으로 브라우저에서 여세요."
 "preview.pdfHint": "PDF 파일은 아래 버튼으로 브라우저에서 여세요."
 "preview.unsupported": "이 유형은 인라인 미리보기를 지원하지 않습니다. 브라우저에서 여세요."
+"action.fetchRegions": "리전 가져오기"
+"status.fetchingRegions": "리전 불러오는 중…"
+"status.regionsFetched": "리전 %d개를 가져왔습니다"
+"status.noMatchingRegion": "일치하는 리전이 없습니다"
+"error.regionAutoUnsupported": "이 계정 유형은 리전 자동 가져오기를 지원하지 않습니다. 직접 입력하세요."

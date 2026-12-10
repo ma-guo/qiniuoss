@@ -5,6 +5,7 @@ import (
 	"context"
 	"fmt"
 	"io"
+	"sort"
 	"strconv"
 	"strings"
 	"time"
@@ -115,6 +116,40 @@ func (c *ossClient) buckets() ([]string, error) {
 	}
 	c.logf("   ← %d 个空间：%v", len(names), names)
 	return names, nil
+}
+
+// listRegions returns the OSS regions the service reports (DescribeRegions,
+// GET /?regions), normalized to their bare ids and sorted. It is used to
+// populate the account dialog's region dropdown.
+func (c *ossClient) listRegions() ([]string, error) {
+	c.logf("── OSS 获取区域列表")
+	region := normalizeRegion(providerAliyun, c.acc.Region)
+	if region == "" {
+		region = "cn-hangzhou"
+	}
+	cl, err := c.clientFor(region)
+	if err != nil {
+		c.logf("   ✗ %v", err)
+		return nil, err
+	}
+	res, err := cl.DescribeRegions()
+	if err != nil {
+		c.logf("   ✗ 获取区域失败：%v", err)
+		return nil, err
+	}
+	seen := map[string]bool{}
+	out := make([]string, 0, len(res.Regions))
+	for _, r := range res.Regions {
+		id := normalizeRegion(providerAliyun, r.Region)
+		if id == "" || seen[id] {
+			continue
+		}
+		seen[id] = true
+		out = append(out, id)
+	}
+	sort.Strings(out)
+	c.logf("   ← %d 个区域：%v", len(out), out)
+	return out, nil
 }
 
 func (c *ossClient) list(ctx context.Context, bucket, prefix, delimiter, marker string, limit int) ([]object, []string, string, bool, error) {

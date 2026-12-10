@@ -133,3 +133,8 @@
 "preview.audioHint": "For audio, use the button below to open it in the browser."
 "preview.pdfHint": "For PDF files, use the button below to open them in the browser."
 "preview.unsupported": "This type cannot be previewed inline; open it in the browser."
+"action.fetchRegions": "Load regions"
+"status.fetchingRegions": "Loading regions…"
+"status.regionsFetched": "Loaded %d regions"
+"status.noMatchingRegion": "No matching region"
+"error.regionAutoUnsupported": "This account type cannot load regions automatically; enter it manually."

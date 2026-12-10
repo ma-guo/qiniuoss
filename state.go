@@ -316,6 +316,8 @@ type appState struct {
 	accEndpoint *core.Signal[string]
 	accS3AK     *core.Signal[string]
 	accS3SK     *core.Signal[string]
+	// regionFetched caches the region ids fetched per provider.
+	regionFetched *core.Signal[map[string][]string]
 
 	target      *core.Signal[object]
 	renameValue *core.Signal[string]
@@ -388,6 +390,7 @@ func newState(cx *core.Scope) *appState {
 		accEndpoint:    core.NewSignal(cx, ""),
 		accS3AK:        core.NewSignal(cx, ""),
 		accS3SK:        core.NewSignal(cx, ""),
+		regionFetched:  core.NewSignalFunc(cx, map[string][]string{}, nil),
 		target:         core.NewSignal(cx, object{}),
 		renameValue:    core.NewSignal(cx, ""),
 		copyIsMove:     core.NewSignal(cx, false),
@@ -622,6 +625,46 @@ func (s *appState) switchAccount(idx int) {
 	s.clearSelected()
 	s.persist()
 	s.refreshBuckets()
+}
+
+// fetchRegions loads a provider's region list into the dropdown through the
+// service (Alibaba OSS DescribeRegions). It uses the credentials currently
+// in the account form, so it works before the account is saved.
+func (s *appState) fetchRegions() {
+	provider := providerCode(s.accProvider.Get())
+	if provider == providerQiniu {
+		return
+	}
+	ak := trimSpace(s.accAK.Get())
+	sk := trimSpace(s.accSK.Get())
+	if ak == "" || sk == "" {
+		s.errMsg.Set(s.t("error.accessKeyRequired"))
+		return
+	}
+	a := account{Provider: provider, AK: ak, SK: sk,
+		Region: trimSpace(s.accRegion.Get()), Endpoint: trimSpace(s.accEndpoint.Get())}
+	oc, ok := newClient(a, s.dbgAsync).(*ossClient)
+	if !ok {
+		s.errMsg.Set(s.t("error.regionAutoUnsupported"))
+		return
+	}
+	s.setStatus(s.t("status.fetchingRegions"))
+	go func() {
+		list, err := oc.listRegions()
+		s.sc.Post(func() {
+			if err != nil {
+				s.fail(err)
+				return
+			}
+			m := map[string][]string{}
+			for k, v := range s.regionFetched.GetUntracked() {
+				m[k] = v
+			}
+			m[provider] = list
+			s.regionFetched.Set(m)
+			s.setStatus(s.tf("status.regionsFetched", len(list)))
+		})
+	}()
 }
 
 func (s *appState) openBucket(name string) {

@@ -276,6 +276,34 @@ func TestNormalizeRegion(t *testing.T) {
 	}
 }
 
+func TestRegionOptions(t *testing.T) {
+	opts := regionOptions(providerAliyun, "", nil)
+	if len(opts) != len(ossRegions) {
+		t.Errorf("oss options = %d, want %d", len(opts), len(ossRegions))
+	}
+	// Fetched and current values merge in, normalized and de-duplicated.
+	opts = regionOptions(providerAliyun, "oss-cn-hangzhou", []string{"oss-ap-southeast-9", "cn-hangzhou"})
+	seen := map[string]bool{}
+	countHangzhou := 0
+	for _, o := range opts {
+		seen[o.Value] = true
+		if o.Value == "cn-hangzhou" {
+			countHangzhou++
+		}
+	}
+	for _, want := range []string{"cn-hangzhou", "ap-southeast-9"} {
+		if !seen[want] {
+			t.Errorf("options missing %q", want)
+		}
+	}
+	if countHangzhou != 1 {
+		t.Errorf("cn-hangzhou appears %d times, want 1", countHangzhou)
+	}
+	if opts := regionOptions(providerTencent, "", nil); len(opts) != len(cosRegions) {
+		t.Errorf("cos options = %d, want %d", len(opts), len(cosRegions))
+	}
+}
+
 func TestPresignCompat(t *testing.T) {
 	if got := presignCompat("", "cn-hangzhou", "ak", "sk", "b", "k", time.Hour); got != "" {
 		t.Errorf("presignCompat without host = %q, want empty", got)

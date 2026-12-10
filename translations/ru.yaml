@@ -133,3 +133,8 @@
 "preview.audioHint": "Для аудио откройте файл в браузере кнопкой ниже."
 "preview.pdfHint": "Для PDF откройте файл в браузере кнопкой ниже."
 "preview.unsupported": "Этот тип нельзя показать встроенно; откройте в браузере."
+"action.fetchRegions": "Загрузить регионы"
+"status.fetchingRegions": "Загрузка регионов…"
+"status.regionsFetched": "Загружено регионов: %d"
+"status.noMatchingRegion": "Нет подходящего региона"
+"error.regionAutoUnsupported": "Для этого типа аккаунта регионы не загружаются автоматически; введите вручную."

@@ -54,7 +54,8 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 			core.Text{Content: label, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)}, in,
 		}}
 	}
-	isQiniu := func() bool { return providerCode(s.accProvider.Get()) == providerQiniu }
+	provider := func() string { return providerCode(s.accProvider.Get()) }
+	isQiniu := func() bool { return provider() == providerQiniu }
 	return ui.Dialog{
 		Style: dialogKeyboardStyle(),
 		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.accounts"), Description: s.t("dialog.accountsDesc"),
@@ -99,7 +100,32 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 			core.Show{When: func() bool { return !isQiniu() }, Then: func(cx *core.Scope) core.Node {
 				return core.View{Style: core.Style{Direction: core.Column, Gap: 8}, Children: []core.Node{
 					core.Text{Content: s.t("hint.s3Compatible"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
-					field(s.t("label.region"), ui.Input{Value: func() string { return s.accRegion.Get() }, OnChange: func(v string) { s.accRegion.Set(v) }, Placeholder: "ap-guangzhou / cn-hangzhou"}),
+					core.View{Style: core.Style{Direction: core.Column, Gap: 4}, Children: []core.Node{
+						core.Text{Content: s.t("label.region"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+						core.View{Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
+							core.View{Style: core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}, Children: []core.Node{
+								ui.Combobox[string]{
+									Options: regionOptions(provider(), s.accRegion.Get(), s.regionFetched.Get()[provider()]),
+									Value: func() []string {
+										if v := normalizeRegion(provider(), s.accRegion.Get()); v != "" {
+											return []string{v}
+										}
+										return nil
+									},
+									OnChange: func(v []string) {
+										if len(v) > 0 {
+											s.accRegion.Set(v[0])
+										} else {
+											s.accRegion.Set("")
+										}
+									},
+									Placeholder: "cn-hangzhou",
+									Empty:       s.t("status.noMatchingRegion"),
+								},
+							}},
+							ui.IconButton{Icon: lucide.RefreshCw, Label: s.t("action.fetchRegions"), OnPress: func() { s.fetchRegions() }},
+						}},
+					}},
 					field(s.t("label.customEndpoint"), ui.Input{Value: func() string { return s.accEndpoint.Get() }, OnChange: func(v string) { s.accEndpoint.Set(v) }, Placeholder: "cos.<region>.myqcloud.com"}),
 				}}
 			}, Else: func(*core.Scope) core.Node { return core.View{} }},

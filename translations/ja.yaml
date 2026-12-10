@@ -133,3 +133,8 @@
 "preview.audioHint": "音声ファイルは下のボタンでブラウザで開いてください。"
 "preview.pdfHint": "PDF ファイルは下のボタンでブラウザで開いてください。"
 "preview.unsupported": "この種類はインライン表示に対応していません。ブラウザで開いてください。"
+"action.fetchRegions": "リージョンを取得"
+"status.fetchingRegions": "リージョンを取得中…"
+"status.regionsFetched": "%d 件のリージョンを取得しました"
+"status.noMatchingRegion": "一致するリージョンがありません"
+"error.regionAutoUnsupported": "このアカウント種別はリージョンの自動取得に対応していません。手動で入力してください。"

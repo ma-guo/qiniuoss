@@ -133,3 +133,8 @@
 "preview.audioHint": "Pliki audio otwórz w przeglądarce przyciskiem poniżej."
 "preview.pdfHint": "Pliki PDF otwórz w przeglądarce przyciskiem poniżej."
 "preview.unsupported": "Tego typu nie można podejrzeć wbudowanie; otwórz w przeglądarce."
+"action.fetchRegions": "Pobierz regiony"
+"status.fetchingRegions": "Ładowanie regionów…"
+"status.regionsFetched": "Pobrano %d regionów"
+"status.noMatchingRegion": "Brak pasującego regionu"
+"error.regionAutoUnsupported": "Ten typ konta nie obsługuje automatycznego pobierania regionów; wpisz ręcznie."

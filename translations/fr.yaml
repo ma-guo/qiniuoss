@@ -133,3 +133,8 @@
 "preview.audioHint": "Pour l'audio, ouvrez-le dans le navigateur via le bouton ci-dessous."
 "preview.pdfHint": "Pour les PDF, ouvrez-les dans le navigateur via le bouton ci-dessous."
 "preview.unsupported": "Ce type ne peut pas être prévisualisé en ligne ; ouvrez-le dans le navigateur."
+"action.fetchRegions": "Charger les régions"
+"status.fetchingRegions": "Chargement des régions…"
+"status.regionsFetched": "%d régions chargées"
+"status.noMatchingRegion": "Aucune région correspondante"
+"error.regionAutoUnsupported": "Ce type de compte ne peut pas charger les régions automatiquement ; saisissez-les manuellement."
