@@ -27,17 +27,30 @@ func (s *appState) bucketMetaKey(bucket string) string {
 }
 
 func (s *appState) bucketMetaOf(bucket string) bucketMeta {
-	if s.bucketMeta == nil {
-		return bucketMeta{}
-	}
-	return s.bucketMeta[s.bucketMetaKey(bucket)]
+	return s.bucketMeta.Get()[s.bucketMetaKey(bucket)]
 }
 
 func (s *appState) setBucketMeta(bucket string, m bucketMeta) {
-	if s.bucketMeta == nil {
-		s.bucketMeta = map[string]bucketMeta{}
+	cur := s.bucketMeta.GetUntracked()
+	next := make(map[string]bucketMeta, len(cur)+1)
+	for k, v := range cur {
+		next[k] = v
 	}
-	s.bucketMeta[s.bucketMetaKey(bucket)] = m
+	next[s.bucketMetaKey(bucket)] = m
+	s.bucketMeta.Set(next)
+	s.persist()
+}
+
+// forgetBucketMeta 移除某个桶的本地备注与收藏。
+func (s *appState) forgetBucketMeta(key string) {
+	cur := s.bucketMeta.GetUntracked()
+	next := make(map[string]bucketMeta, len(cur))
+	for k, v := range cur {
+		if k != key {
+			next[k] = v
+		}
+	}
+	s.bucketMeta.Set(next)
 	s.persist()
 }
 
@@ -205,8 +218,7 @@ func (s *appState) confirmDeleteBucket() {
 				return
 			}
 			s.toast(s.tf("status.bucketDeleted", name))
-			delete(s.bucketMeta, key)
-			s.persist()
+			s.forgetBucketMeta(key)
 			if s.bucket.GetUntracked() == name {
 				s.bucket.Set("")
 				s.objects.Set(nil)
@@ -331,7 +343,20 @@ func (s *appState) bucketInfoDialog(cx *core.Scope) core.Node {
 }
 
 func (s *appState) bucketNoteDialog(cx *core.Scope) core.Node {
-	return s.simpleInputDialog(cx, s.showBucketNote, s.t("dialog.bucketNote"), s.t("label.bucketNote"), s.bkNote, func() { s.saveBucketNote() })
+	colors := ui.ColorsOf(cx)
+	open, onChange := bind(s.showBucketNote)
+	return ui.Dialog{
+		Style: dialogKeyboardStyle(),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.bucketNote"),
+		DescriptionFunc: func() string { return s.bucketNoteName.Get() },
+		Children: dialogScroll(cx, 160, []core.Node{
+			core.Text{Content: s.t("label.bucketNote"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
+			ui.Input{Value: func() string { return s.bkNote.Get() }, OnChange: func(v string) { s.bkNote.Set(v) },
+				OnSubmit: func(string) { s.saveBucketNote() }, AutoFocus: true},
+		}),
+		Footer: footer(func() { s.showBucketNote.Set(false) }, s.t("action.cancel"),
+			ui.Button{Text: s.t("action.ok"), Variant: ui.ButtonPrimary, OnPress: func() { s.saveBucketNote() }}),
+	}
 }
 
 func (s *appState) deleteBucketDialog(cx *core.Scope) core.Node {

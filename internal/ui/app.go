@@ -132,12 +132,6 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 				func(b string) string { return b },
 				func(row *core.Scope, item func() string, _ func() int) core.Node {
 					name := item()
-					note := s.bucketMetaOf(name).Note
-					tip := name
-					if note != "" {
-						tip = name + "\n" + note
-					}
-					fav := s.bucketMetaOf(name).Fav
 					body := core.View{
 						Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, MinWidth: core.Pt(0),
 							Padding: core.Symmetric(7, 10), CornerRadius: ui.RadiusControl, Cursor: core.CursorPointer},
@@ -149,13 +143,24 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 							return core.Style{Hover: &core.Style{Background: ui.Alpha(c.Text(), 0.06)}, Color: c.Text()}
 						},
 						OnPress: func(core.PressEvent) { s.openBucket(name) },
-						Tooltip: core.Text{Content: tip},
+						Tooltip: core.Text{ContentFunc: func() string {
+							if note := s.bucketMetaOf(name).Note; note != "" {
+								return name + "\n" + note
+							}
+							return name
+						}},
 						Children: []core.Node{
 							ui.IconOf(lucide.Folder, 16, fileColor("dir")),
-							core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail,
-								Style:     ui.TypeBody.Merge(core.Style{FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}),
-								StyleFunc: ui.Colored(ui.ColorsOf(row).Text)},
-							core.Show{When: func() bool { return fav }, Then: func(c *core.Scope) core.Node {
+							core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
+								core.Text{Content: name, MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: ui.TypeBody,
+									StyleFunc: ui.Colored(ui.ColorsOf(row).Text)},
+								core.Show{When: func() bool { return s.bucketMetaOf(name).Note != "" }, Then: func(c *core.Scope) core.Node {
+									return core.Text{ContentFunc: func() string { return s.bucketMetaOf(name).Note },
+										MaxLines: 1, EllipsizeMode: core.EllipsizeTail, Style: ui.TypeCaption,
+										StyleFunc: ui.Colored(ui.ColorsOf(c).Muted)}
+								}, Else: func(*core.Scope) core.Node { return core.View{} }},
+							}},
+							core.Show{When: func() bool { return s.bucketMetaOf(name).Fav }, Then: func(c *core.Scope) core.Node {
 								return ui.IconOf(lucide.Star, 13, ui.ColorsOf(c).Accent)
 							}, Else: func(*core.Scope) core.Node { return core.View{} }},
 							ui.Menu{Trigger: ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Size: ui.SizeSmall, Label: s.t("action.more")}, Children: s.bucketMenuItems(name)},

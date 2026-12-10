@@ -362,9 +362,9 @@ type appState struct {
 	bucketInfoName   *core.Signal[string]
 	bucketNoteName   *core.Signal[string]
 	deleteBucketName *core.Signal[string]
-	// bucketMeta 记住每账户的桶备注与收藏，
+	// bucketMeta 记住每账户的桶备注与收藏（响应式），
 	// 键为 "AK|bucket"。
-	bucketMeta map[string]bucketMeta
+	bucketMeta *core.Signal[map[string]bucketMeta]
 
 	// 对象属性（存储类型 / HTTP 头 / ACL）。
 	showProps        *core.Signal[bool]
@@ -486,6 +486,7 @@ func newState(cx *core.Scope) *appState {
 		bucketInfoName:    core.NewSignal(cx, ""),
 		bucketNoteName:    core.NewSignal(cx, ""),
 		deleteBucketName:  core.NewSignal(cx, ""),
+		bucketMeta:        core.NewSignalFunc(cx, map[string]bucketMeta{}, nil),
 		showProps:         core.NewSignal(cx, false),
 		propsKey:          core.NewSignal(cx, ""),
 		propsClass:        core.NewSignal(cx, ""),
@@ -619,7 +620,9 @@ func (s *appState) loadStored() {
 		_ = json.Unmarshal([]byte(raw), &s.bucketByAK)
 	}
 	if raw, ok := s.st.GetItem("qiniu.bucket_meta"); ok && raw != "" {
-		_ = json.Unmarshal([]byte(raw), &s.bucketMeta)
+		m := map[string]bucketMeta{}
+		_ = json.Unmarshal([]byte(raw), &m)
+		s.bucketMeta.Set(m)
 	}
 	idx := -1
 	if raw, ok := s.st.GetItem("qiniu.active"); ok && raw != "" {
@@ -672,7 +675,7 @@ func (s *appState) persist() {
 	if b, err := json.Marshal(s.bucketByAK); err == nil {
 		_ = s.st.SetItem("qiniu.buckets", string(b))
 	}
-	if b, err := json.Marshal(s.bucketMeta); err == nil {
+	if b, err := json.Marshal(s.bucketMeta.GetUntracked()); err == nil {
 		_ = s.st.SetItem("qiniu.bucket_meta", string(b))
 	}
 }
