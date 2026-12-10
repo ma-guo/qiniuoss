@@ -198,3 +198,25 @@ func (a *clientAdapter) listRegions() ([]string, error) {
 	}
 	return rl.ListRegions()
 }
+
+// httpDownloadToFileProgress 把 url 流式写入文件，并报告进度。
+func httpDownloadToFileProgress(ctx context.Context, url, path string, onProgress func(total, done int64)) (int64, error) {
+	return st.HTTPDownloadToFileProgress(ctx, url, path, onProgress)
+}
+
+// httpDownloadResumeToFile 从 offset 续传下载（见 storage.HTTPDownloadResumeToFile）。
+func httpDownloadResumeToFile(ctx context.Context, url, path string, offset int64, onProgress func(total, done int64)) (int64, error) {
+	return st.HTTPDownloadResumeToFile(ctx, url, path, offset, onProgress)
+}
+
+// imageURLer 让 UI 走「带处理参数签名」。
+type imageURLer interface {
+	imageURL(bucket, domain, key, rule string, ttl time.Duration) string
+}
+
+func (a *clientAdapter) imageURL(bucket, domain, key, rule string, ttl time.Duration) string {
+	if iu, ok := a.c.(st.ImageSigner); ok {
+		return iu.ImageURL(bucket, domain, key, rule, ttl)
+	}
+	return ""
+}

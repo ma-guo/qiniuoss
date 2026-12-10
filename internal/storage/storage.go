@@ -105,3 +105,120 @@ func HTTPFetchText(ctx context.Context, url string, max int64) (string, error) {
 	}
 	return string(b), nil
 }
+
+// HTTPDownloadToFileProgress 把 url 流式写入 path 处的新文件，并报告进度
+// （total 为响应声明的内容长度，可能为 -1；done 为已写入字节数）。
+func HTTPDownloadToFileProgress(ctx context.Context, url, path string, onProgress func(total, done int64)) (int64, error) {
+	f, err := os.Create(path)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return 0, fmt.Errorf("下载失败：HTTP %s", resp.Status)
+	}
+	total := resp.ContentLength
+	var done int64
+	buf := make([]byte, 64*1024)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				return done, werr
+			}
+			done += int64(n)
+			if onProgress != nil {
+				onProgress(total, done)
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return done, rerr
+		}
+	}
+	return done, nil
+}
+
+// HTTPDownloadResumeToFile 支持断点续传：offset>0 时发送 Range 请求并从该
+// 偏移续写；若服务端不支持（返回 200 而非 206），则从头覆盖写。
+// onProgress(total, done) 中 total 为最终总大小（未知为 -1），done 为绝对字节数。
+func HTTPDownloadResumeToFile(ctx context.Context, url, path string, offset int64, onProgress func(total, done int64)) (int64, error) {
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	if err != nil {
+		return 0, err
+	}
+	if offset > 0 {
+		req.Header.Set("Range", fmt.Sprintf("bytes=%d-", offset))
+	}
+	resp, err := http.DefaultClient.Do(req)
+	if err != nil {
+		return 0, err
+	}
+	defer resp.Body.Close()
+	appendMode := offset > 0 && resp.StatusCode == http.StatusPartialContent
+	if resp.StatusCode < 200 || resp.StatusCode >= 300 {
+		return 0, fmt.Errorf("下载失败：HTTP %s", resp.Status)
+	}
+	flags := os.O_CREATE | os.O_WRONLY
+	if appendMode {
+		flags |= os.O_APPEND
+	} else {
+		flags |= os.O_TRUNC
+		offset = 0
+	}
+	f, err := os.OpenFile(path, flags, 0o644)
+	if err != nil {
+		return 0, err
+	}
+	defer f.Close()
+	total := int64(-1)
+	if resp.ContentLength > 0 {
+		if appendMode {
+			total = offset + resp.ContentLength
+		} else {
+			total = resp.ContentLength
+		}
+	}
+	done := offset
+	if onProgress != nil {
+		onProgress(total, done)
+	}
+	buf := make([]byte, 64*1024)
+	for {
+		n, rerr := resp.Body.Read(buf)
+		if n > 0 {
+			if _, werr := f.Write(buf[:n]); werr != nil {
+				return done, werr
+			}
+			done += int64(n)
+			if onProgress != nil {
+				onProgress(total, done)
+			}
+		}
+		if rerr == io.EOF {
+			break
+		}
+		if rerr != nil {
+			return done, rerr
+		}
+	}
+	return done, nil
+}
+
+// ImageSigner 是可选能力：生成带图片处理参数、且签名有效的访问链接。
+type ImageSigner interface {
+	// ImageURL 返回 key 带处理规则 rule 的访问链接；domain 为账户绑定的
+	// CDN/自定义域名（七牛、COS 必需，OSS 可空）。
+	ImageURL(bucket, domain, key, rule string, ttl time.Duration) string
+}

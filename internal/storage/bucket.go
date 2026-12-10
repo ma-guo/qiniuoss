@@ -102,6 +102,13 @@ func (c *cosClient) CreateBucket(name, region, acl string) error {
 	if name == "" {
 		return fmt.Errorf("请填写空间名称")
 	}
+	// COS 桶名必须带 APPID 后缀（名称-APPID）；未带时用账户的 APPID 补全。
+	if cosAppID(name) == "" {
+		if c.appid == "" {
+			return fmt.Errorf("腾讯 COS 桶名需带 APPID，形如 mybucket-1250000000")
+		}
+		name += "-" + c.appid
+	}
 	host := c.cosHostForRegion(region)
 	if host == "" {
 		return fmt.Errorf("请填写区域（Region）")
@@ -112,6 +119,9 @@ func (c *cosClient) CreateBucket(name, region, acl string) error {
 		return err
 	}
 	cl := cos.NewClient(&cos.BaseURL{BucketURL: u}, c.http)
+	if c.acc.Endpoint != "" {
+		cl.DisableURLCheck()
+	}
 	opt := &cos.BucketPutOptions{}
 	if acl != "" {
 		opt.XCosACL = acl
@@ -121,6 +131,21 @@ func (c *cosClient) CreateBucket(name, region, acl string) error {
 		return err
 	}
 	return nil
+}
+
+// cosAppID 返回 COS 桶名结尾的 -<数字> APPID，非该形式时返回 ""。
+func cosAppID(name string) string {
+	i := strings.LastIndex(name, "-")
+	if i <= 0 || i == len(name)-1 {
+		return ""
+	}
+	suffix := name[i+1:]
+	for _, r := range suffix {
+		if r < '0' || r > '9' {
+			return ""
+		}
+	}
+	return suffix
 }
 
 func (c *cosClient) DeleteBucket(name string) error {

@@ -27,6 +27,8 @@ func narrow(cx *core.Scope) func() bool {
 func Root(cx *core.Scope) core.Node {
 	s := newState(cx)
 	isNarrow := narrow(cx)
+	// 设置应用菜单（macOS 菜单栏：关于之后加「功能介绍」）。
+	s.installMenu(cx)
 	// 整个视图建在 Dynamic 内，
 	// 因此切换语言（所有 s.t 读取都依赖它）会重建标签。
 	return core.Dynamic(func(cx *core.Scope) core.Node {
@@ -52,7 +54,7 @@ func Root(cx *core.Scope) core.Node {
 								},
 							},
 						},
-						core.Show{When: func() bool { return len(s.uploads.Get()) > 0 && s.uploadPanel.Get() }, Then: s.uploadPanelView, Else: func(*core.Scope) core.Node { return core.View{} }},
+						core.Show{When: func() bool { return s.uploadPanel.Get() }, Then: s.uploadPanelView, Else: func(*core.Scope) core.Node { return core.View{} }},
 						s.statusBar(cx),
 						core.Show{When: func() bool { return s.debugOn.Get() }, Then: s.debugPanel, Else: func(*core.Scope) core.Node { return core.View{} }},
 					},
@@ -175,7 +177,7 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 	colors := ui.ColorsOf(cx)
 	w := cx.Env().Window().Width
-	compact := w < 640
+	compact := w < 480
 	langItems := []core.Node{ui.MenuItem{Text: s.t("label.followSystem"), Checked: func() bool { return s.langPref.Get() == "" },
 		OnSelect: func() { s.setLangPref("") }}}
 	for _, l := range appLanguages {
@@ -186,6 +188,32 @@ func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 	pad := core.Symmetric(10, 16)
 	if compact {
 		pad = core.Symmetric(8, 10)
+	}
+	// 窄屏时把 语言 / 传输 / 调试 三个按钮收进一个「…」菜单。
+	var settings core.Node
+	if compact {
+		more := append([]core.Node{}, langItems...)
+		more = append(more, ui.MenuSeparator{},
+			ui.MenuItem{Text: s.t("action.transfers"), Icon: lucide.ArrowUpDown, OnSelect: func() { s.uploadPanel.Set(true) }},
+			ui.MenuItem{Text: s.t("action.debugPanel"), Icon: lucide.Bug, Checked: func() bool { return s.debugOn.Get() },
+				OnSelect: func() { s.debugOn.Set(!s.debugOn.Get()) }})
+		settings = ui.Menu{
+			Trigger:   ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Label: s.t("action.more")},
+			Children:  more,
+			MaxHeight: 420,
+		}
+	} else {
+		settings = core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+			ui.Menu{
+				Trigger:   ui.Button{Icon: lucide.Languages, Variant: ui.ButtonGhost, Label: s.t("label.language")},
+				Children:  langItems,
+				MaxHeight: 320,
+			},
+			ui.IconButton{Icon: lucide.ArrowUpDown, Label: s.t("action.transfers"), Selected: func() bool { return s.uploadPanel.Get() },
+				OnPress: func() { s.uploadPanel.Set(true) }},
+			ui.IconButton{Icon: lucide.Bug, Label: s.t("action.debugPanel"), Selected: func() bool { return s.debugOn.Get() },
+				OnPress: func() { s.debugOn.Set(!s.debugOn.Get()) }},
+		}}
 	}
 	return core.View{
 		Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8,
@@ -206,13 +234,7 @@ func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 					OnChange: func(v string) { s.tab.Set(v) },
 				},
 			}},
-			ui.Menu{
-				Trigger:   ui.Button{Icon: lucide.Languages, Variant: ui.ButtonGhost, Label: s.t("label.language")},
-				Children:  langItems,
-				MaxHeight: 320,
-			},
-			ui.IconButton{Icon: lucide.Bug, Label: s.t("action.debugPanel"), Selected: func() bool { return s.debugOn.Get() },
-				OnPress: func() { s.debugOn.Set(!s.debugOn.Get()) }},
+			settings,
 			core.Show{When: func() bool { return !compact }, Then: func(cx *core.Scope) core.Node {
 				return core.Text{ContentFunc: func() string { return s.bucket.Get() }, Style: ui.TypeLabel, MaxLines: 1, StyleFunc: ui.Colored(colors.Muted)}
 			}, Else: func(cx *core.Scope) core.Node { return core.View{} }},

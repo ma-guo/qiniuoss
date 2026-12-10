@@ -10,6 +10,7 @@ import (
 	"sort"
 	"strconv"
 	"strings"
+	"sync"
 	"time"
 
 	"github.com/nsgo-dev/nsgo/core"
@@ -386,13 +387,17 @@ type appState struct {
 	migKeys     []string
 
 	// 图片处理（生成处理后的图片链接）。
-	showImage *core.Signal[bool]
-	imgKey    *core.Signal[string]
-	imgW      *core.Signal[string]
-	imgH      *core.Signal[string]
-	imgQ      *core.Signal[string]
-	imgRot    *core.Signal[string]
-	imgWM     *core.Signal[string]
+	showImage  *core.Signal[bool]
+	imgKey     *core.Signal[string]
+	imgW       *core.Signal[string]
+	imgH       *core.Signal[string]
+	imgQ       *core.Signal[string]
+	imgRot     *core.Signal[string]
+	imgWM      *core.Signal[string]
+	imgPreview *core.Signal[string]
+
+	// 功能介绍页。
+	showFeatures *core.Signal[bool]
 
 	// 签名分享链接（批量导出）。
 	showShare    *core.Signal[bool]
@@ -400,6 +405,30 @@ type appState struct {
 	shareRows    *core.Signal[[]shareRow]
 	shareLoading *core.Signal[bool]
 	shareKeys    []string
+
+	// 同步 / 对比（本地 ↔ 桶）。
+	showSync    *core.Signal[bool]
+	syncDir     *core.Signal[string]
+	syncPrefix  *core.Signal[string]
+	syncMode    *core.Signal[string] // compare / up / down
+	syncCompare *core.Signal[string] // sizeTime / size
+	syncMirror  *core.Signal[bool]
+	syncDryRun  *core.Signal[bool]
+	syncHidden  *core.Signal[bool]
+	syncInclude *core.Signal[string]
+	syncExclude *core.Signal[string]
+	syncRows    *core.Signal[[]syncEntry]
+	syncLoading *core.Signal[bool]
+	syncSummary *core.Signal[string]
+
+	// 传输队列（上传/下载统一，支持暂停/继续/重试）。
+	transferMu      sync.Mutex
+	transferQueue   []uploadTask
+	transferCancel  map[int]context.CancelFunc
+	transferWorking bool
+	transferPaused  *core.Signal[bool]
+	transferTab     *core.Signal[string] // upload / sync
+	transferHadSync bool                 // 本批含同步任务（用于完成提示）
 
 	search *searchState
 
@@ -471,7 +500,7 @@ func newState(cx *core.Scope) *appState {
 		previewErr:        core.NewSignal(cx, ""),
 		folderName:        core.NewSignal(cx, ""),
 		uploads:           core.NewSignalFunc(cx, []uploadTask(nil), nil),
-		uploadPanel:       core.NewSignal(cx, true),
+		uploadPanel:       core.NewSignal(cx, false),
 		showBucketCreate:  core.NewSignal(cx, false),
 		showBucketInfo:    core.NewSignal(cx, false),
 		showBucketNote:    core.NewSignal(cx, false),
@@ -508,10 +537,28 @@ func newState(cx *core.Scope) *appState {
 		imgQ:              core.NewSignal(cx, ""),
 		imgRot:            core.NewSignal(cx, ""),
 		imgWM:             core.NewSignal(cx, ""),
+		imgPreview:        core.NewSignal(cx, ""),
+		showFeatures:      core.NewSignal(cx, false),
 		showShare:         core.NewSignal(cx, false),
 		shareTTL:          core.NewSignal(cx, 3600),
 		shareRows:         core.NewSignalFunc(cx, []shareRow(nil), nil),
 		shareLoading:      core.NewSignal(cx, false),
+		showSync:          core.NewSignal(cx, false),
+		syncDir:           core.NewSignal(cx, ""),
+		syncPrefix:        core.NewSignal(cx, ""),
+		syncMode:          core.NewSignal(cx, "compare"),
+		syncCompare:       core.NewSignal(cx, "size"),
+		syncMirror:        core.NewSignal(cx, false),
+		syncDryRun:        core.NewSignal(cx, false),
+		syncHidden:        core.NewSignal(cx, true),
+		syncInclude:       core.NewSignal(cx, ""),
+		syncExclude:       core.NewSignal(cx, ""),
+		syncRows:          core.NewSignalFunc(cx, []syncEntry(nil), nil),
+		syncLoading:       core.NewSignal(cx, false),
+		syncSummary:       core.NewSignal(cx, ""),
+		transferCancel:    map[int]context.CancelFunc{},
+		transferPaused:    core.NewSignal(cx, false),
+		transferTab:       core.NewSignal(cx, "upload"),
 		search:            newSearchState(cx),
 	}
 	s.loadStored()
@@ -801,15 +848,12 @@ func (s *appState) refreshBuckets() {
 			s.sc.Post(func() { s.loading.Set(false); s.fail(err) })
 			return
 		}
-		// 现在读取每个桶绑定的 CDN 域名，使 UI
-		// 只为有域名的桶显示“刷新 CDN”操作。当该
-		// 操作隐藏时，跳过额外的逐桶调用。
+		// 读取每个桶绑定的 CDN/自定义域名：既用于「刷新 CDN」，也用于
+		// 生成签名链接与图片处理链接（七牛/COS 需要域名）。
 		dm := make(map[string]string, len(names))
-		if showRefreshCDN {
-			for _, b := range names {
-				if ds, derr := c.domains(b); derr == nil && len(ds) > 0 {
-					dm[b] = ds[0]
-				}
+		for _, b := range names {
+			if ds, derr := c.domains(b); derr == nil && len(ds) > 0 {
+				dm[b] = ds[0]
 			}
 		}
 		s.sc.Post(func() {
@@ -1446,66 +1490,40 @@ func (s *appState) beginUpload() {
 	})
 }
 
-// uploadTask 是上传列表中的一个文件。
+// uploadTask 是传输列表中的一个文件。
 type uploadTask struct {
-	ID    int
-	Name  string
-	Key   string
-	Total int64
-	Done  int64
-	State string // 等待 / 上传中 / 完成 / 失败
-	Error string
+	ID      int
+	Name    string
+	Key     string
+	Bucket  string
+	Dir     string // "" 上传，"down" 下载
+	Kind    string // "upload" 上传按钮/拖拽，"sync" 同步
+	SrcPath string // 上传本地路径 / 下载目标路径
+	File    core.File
+	Total   int64
+	Done    int64
+	State   string // 等待 / 上传中 / 下载中 / 已暂停 / 完成 / 失败
+	Error   string
 }
 
+// transferringTask 报告传输任务是否正在进行中。
+func transferringTask(t uploadTask) bool { return t.State == "上传中" || t.State == "下载中" }
+
 func (s *appState) startUpload(files []core.File) {
-	c, _, ok := s.ensureClient()
-	if !ok {
+	if _, _, ok := s.ensureClient(); !ok {
 		return
 	}
 	bucket := s.bucket.Get()
 	prefix := s.prefix.Get()
 	tasks := make([]uploadTask, 0, len(files))
-	base := s.uploadSeq
 	for _, f := range files {
-		base++
-		tasks = append(tasks, uploadTask{ID: base, Name: f.Name, Key: prefix + f.Name, Total: f.Size, State: "等待"})
-	}
-	s.uploadSeq = base
-	s.uploads.Update(func(cur []uploadTask) []uploadTask { return append(cur, tasks...) })
-	s.uploadPanel.Set(true)
-	s.setStatus(fmt.Sprintf("已加入上传列表：%d 个文件", len(files)))
-
-	go func() {
-		for i, f := range files {
-			id := tasks[i].ID
-			key := tasks[i].Key
-			file := f
-			s.sc.Post(func() { s.setUpload(id, func(t *uploadTask) { t.State = "上传中" }) })
-			last := -1
-			// SDK 的 OnProgress 是 func(fsize, uploaded)：先总量，
-			// 再是已上传字节数。
-			err := c.upload(context.Background(), bucket, key, file, func(fsize, uploaded int64) {
-				if fsize <= 0 {
-					return
-				}
-				pct := int(uploaded * 100 / fsize)
-				if pct == last {
-					return
-				}
-				last = pct
-				s.sc.Post(func() { s.setUpload(id, func(t *uploadTask) { t.Done = uploaded; t.Total = fsize }) })
-			})
-			if err != nil {
-				s.sc.Post(func() { s.setUpload(id, func(t *uploadTask) { t.State = "失败"; t.Error = err.Error() }) })
-				continue
-			}
-			s.sc.Post(func() { s.setUpload(id, func(t *uploadTask) { t.State = "完成"; t.Done = t.Total }) })
-		}
-		s.sc.Post(func() {
-			s.setStatus(fmt.Sprintf("上传完成：%d 个文件", len(files)))
-			s.loadList(false)
+		tasks = append(tasks, uploadTask{
+			Name: f.Name, Key: prefix + f.Name, Bucket: bucket, Kind: "upload",
+			SrcPath: f.Path, File: f, Total: f.Size, State: "等待",
 		})
-	}()
+	}
+	s.enqueueTransfer(tasks)
+	s.setStatus(fmt.Sprintf("已加入上传列表：%d 个文件", len(files)))
 }
 
 func (s *appState) setUpload(id int, fn func(*uploadTask)) {

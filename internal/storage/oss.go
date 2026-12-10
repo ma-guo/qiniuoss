@@ -443,3 +443,19 @@ func OSSEndpointFor(a Account, region string) string {
 func OSSBucketRegion(a Account, bucket string) string {
 	return NewOssClient(a, nil).bucketRegion(bucket)
 }
+
+// ImageURL 用原生端点的签名生成带 x-oss-process 处理链的链接（私有桶也有效）。
+func (c *ossClient) ImageURL(bucket, domain, key, rule string, ttl time.Duration) string {
+	b, err := c.bucket(bucket)
+	if err != nil {
+		return ""
+	}
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	u, err := b.SignURL(key, oss.HTTPGet, int64(ttl/time.Second), oss.Process(rule))
+	if err != nil {
+		return ""
+	}
+	return u
+}

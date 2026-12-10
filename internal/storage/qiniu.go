@@ -360,3 +360,16 @@ func (c *qiniuClient) Presign(bucket, key string, ttl time.Duration) string {
 	}
 	return PresignGET(ep, ak, sk, bucket, key, ttl)
 }
+
+// ImageURL 生成带处理链的链接：把处理规则作为原始查询串，放在 e/token 之前
+// （七牛要求处理段在前、凭证在后）。
+func (c *qiniuClient) ImageURL(bucket, domain, key, rule string, ttl time.Duration) string {
+	domain = NormalizeDomain(domain)
+	if domain == "" || key == "" {
+		return ""
+	}
+	if ttl <= 0 {
+		ttl = time.Hour
+	}
+	return qstorage.MakePrivateURLv2WithQueryString(c.mac, domain, key, rule, time.Now().Add(ttl).Unix())
+}

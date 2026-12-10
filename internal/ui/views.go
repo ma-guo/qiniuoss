@@ -87,13 +87,11 @@ func (s *appState) browseToolbar(cx *core.Scope) core.Node {
 			}}},
 			newBtn,
 			upBtn,
-			core.Show{When: func() bool { return len(s.uploads.Get()) > 0 }, Then: func(cx *core.Scope) core.Node {
-				if compact {
-					return ui.IconButton{Icon: lucide.Upload, Label: s.tf("uploads.title", s.activeUploads()), OnPress: func() { s.uploadPanel.Set(true) }}
-				}
-				return ui.Button{TextFunc: func() string { return s.tf("uploads.title", s.activeUploads()) },
-					Icon: lucide.Upload, Variant: ui.ButtonOutline, OnPress: func() { s.uploadPanel.Set(true) }}
-			}, Else: func(*core.Scope) core.Node { return core.View{} }},
+			core.Show{When: func() bool { return !compact }, Then: func(cx *core.Scope) core.Node {
+				return ui.Button{Text: s.t("action.sync"), Icon: lucide.ArrowLeftRight, Variant: ui.ButtonOutline, OnPress: func() { s.openSync() }}
+			}, Else: func(cx *core.Scope) core.Node {
+				return ui.IconButton{Icon: lucide.ArrowLeftRight, Label: s.t("action.sync"), OnPress: func() { s.openSync() }}
+			}},
 		},
 	}
 }
@@ -136,7 +134,7 @@ func (s *appState) selectionBar(cx *core.Scope) core.Node {
 					s.copyLink(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("action.migrate"), lucide.Send, ui.ButtonGhost, false, none, func() { s.openMigrate(s.activeKeys()) }),
+			s.selAction(compact, s.t("action.migrate"), lucide.Send, ui.ButtonGhost, false, func() bool { return !hasFile(s.activeKeys()) }, func() { s.openMigrate(s.activeKeys()) }),
 			s.selAction(compact, s.t("action.shareLinks"), lucide.Share2, ui.ButtonGhost, false, none, func() { s.openShare(s.activeKeys()) }),
 			core.Show{When: func() bool { return showRefreshCDN && s.bucketDomain() != "" }, Then: func(cx *core.Scope) core.Node {
 				return s.selAction(compact, s.t("action.refreshCDN"), lucide.RefreshCw, ui.ButtonGhost, false, none, func() { s.refreshCDN(s.activeKeys()) })
@@ -651,7 +649,7 @@ func (s *appState) searchSelectionBar(cx *core.Scope) core.Node {
 					s.copyLink(object{Key: keys[0]})
 				}
 			}),
-			s.selAction(compact, s.t("action.migrate"), lucide.Send, ui.ButtonGhost, false, none, func() { s.openMigrate(q.activeKeys()) }),
+			s.selAction(compact, s.t("action.migrate"), lucide.Send, ui.ButtonGhost, false, func() bool { return !hasFile(q.activeKeys()) }, func() { s.openMigrate(q.activeKeys()) }),
 			s.selAction(compact, s.t("action.shareLinks"), lucide.Share2, ui.ButtonGhost, false, none, func() { s.openShare(q.activeKeys()) }),
 			core.Show{When: func() bool { return showRefreshCDN && s.bucketDomain() != "" }, Then: func(cx *core.Scope) core.Node {
 				return s.selAction(compact, s.t("action.refreshCDN"), lucide.RefreshCw, ui.ButtonGhost, false, none, func() { s.refreshCDN(q.activeKeys()) })
@@ -859,24 +857,45 @@ func (s *appState) searchRow(row *core.Scope, o object) core.Node {
 	}
 }
 
-// uploadPanelView 是上传列表：每个文件一行，显示其进度。
+// uploadPanelView 是传输列表：分「上传 / 同步」两段，每个文件一行。
 func (s *appState) uploadPanelView(cx *core.Scope) core.Node {
 	colors := ui.ColorsOf(cx)
 	return core.View{
-		Style: core.Style{Direction: core.Column, Height: core.Pt(200), BorderWidth: 1, Borders: core.Edges{Top: 1},
+		Style: core.Style{Direction: core.Column, Height: core.Pt(220), BorderWidth: 1, Borders: core.Edges{Top: 1},
 			BorderColor: colors.Border(), Background: colors.Field()},
 		Children: []core.Node{
-			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(4, 10)}, Children: []core.Node{
-				core.Text{ContentFunc: func() string {
-					return s.tf("uploads.titleLong", len(s.uploads.Get()), s.activeUploads())
-				}, Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Text)},
+			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8, Padding: core.Symmetric(4, 10), Wrap: core.Wrap}, Children: []core.Node{
+				ui.Tabs[string]{
+					Variant: ui.TabsSegmented,
+					Options: []ui.Option[string]{
+						{Value: "upload", Label: s.tf("transfer.tab.upload", s.transferCount("upload"))},
+						{Value: "sync", Label: s.tf("transfer.tab.sync", s.transferCount("sync"))},
+					},
+					Value:    func() string { return s.transferTab.Get() },
+					OnChange: func(v string) { s.transferTab.Set(v) },
+				},
 				core.View{Style: core.Style{FlexGrow: 1}},
+				core.Show{When: func() bool { return s.hasActiveTransfers() }, Then: func(cx *core.Scope) core.Node {
+					return ui.Button{Text: s.t("action.pauseAll"), Icon: lucide.Pause, Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.pauseAllTransfers() }}
+				}, Else: func(cx *core.Scope) core.Node { return core.View{} }},
+				core.Show{When: func() bool { return s.hasPausedTransfers() }, Then: func(cx *core.Scope) core.Node {
+					return ui.Button{Text: s.t("action.resumeAll"), Icon: lucide.Play, Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.resumeAllTransfers() }}
+				}, Else: func(cx *core.Scope) core.Node { return core.View{} }},
 				ui.Button{Text: s.t("action.clearFinished"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearFinishedUploads() }},
-				ui.Button{Text: s.t("action.clearAll"), Size: ui.SizeSmall, Variant: ui.ButtonGhost, OnPress: func() { s.clearUploads() }},
 				ui.IconButton{Icon: lucide.X, Label: s.t("action.collapse"), OnPress: func() { s.uploadPanel.Set(false) }},
 			}},
 			core.Scroll{Style: core.Style{FlexGrow: 1, Padding: core.All(8)}, Children: []core.Node{core.Each(
-				func() []uploadTask { return s.uploads.Get() },
+				func() []uploadTask {
+					kind := s.transferTab.Get()
+					all := s.uploads.Get()
+					out := make([]uploadTask, 0, len(all))
+					for _, t := range all {
+						if t.Kind == kind {
+							out = append(out, t)
+						}
+					}
+					return out
+				},
 				func(t uploadTask) int { return t.ID },
 				func(row *core.Scope, item func() uploadTask, _ func() int) core.Node {
 					return s.uploadRow(row, item)
@@ -884,6 +903,24 @@ func (s *appState) uploadPanelView(cx *core.Scope) core.Node {
 			)}},
 		},
 	}
+}
+
+// uploadControls 是任务行尾的 暂停/继续/重试 按钮。
+func (s *appState) uploadControls(get func() uploadTask) core.Node {
+	return core.View{Style: core.Style{Direction: core.Row, Width: core.Pt(26), FlexShrink: 0, JustifyContent: core.JustifyEnd}, Children: []core.Node{
+		core.Show{When: func() bool {
+			st := get().State
+			return st == "等待" || transferringTask(get())
+		}, Then: func(cx *core.Scope) core.Node {
+			return ui.IconButton{Icon: lucide.Pause, Label: s.t("action.pause"), OnPress: func() { s.pauseTransfer(get().ID) }}
+		}, Else: func(*core.Scope) core.Node { return core.View{} }},
+		core.Show{When: func() bool { return get().State == "已暂停" }, Then: func(cx *core.Scope) core.Node {
+			return ui.IconButton{Icon: lucide.Play, Label: s.t("action.resume"), OnPress: func() { s.resumeTransfer(get().ID) }}
+		}, Else: func(*core.Scope) core.Node { return core.View{} }},
+		core.Show{When: func() bool { return get().State == "失败" }, Then: func(cx *core.Scope) core.Node {
+			return ui.IconButton{Icon: lucide.RefreshCw, Label: s.t("action.retry"), OnPress: func() { s.resumeTransfer(get().ID) }}
+		}, Else: func(*core.Scope) core.Node { return core.View{} }},
+	}}
 }
 
 func (s *appState) uploadRow(row *core.Scope, get func() uploadTask) core.Node {
@@ -903,7 +940,7 @@ func (s *appState) uploadRow(row *core.Scope, get func() uploadTask) core.Node {
 	// 百分比或大小变化时都不会跳动。
 	percent := func() string {
 		t := get()
-		if t.State != "上传中" {
+		if !transferringTask(t) {
 			return ""
 		}
 		pct := 0
@@ -922,8 +959,10 @@ func (s *appState) uploadRow(row *core.Scope, get func() uploadTask) core.Node {
 				return "✗ " + s.t("upload.failed") + "：" + t.Error
 			}
 			return "✗ " + s.t("upload.failed")
-		case "上传中":
+		case "上传中", "下载中":
 			return fmt.Sprintf("%s / %s", humanSize(t.Done), humanSize(t.Total))
+		case "已暂停":
+			return "⏸ " + s.t("action.pause")
 		default:
 			return s.t("upload.waiting")
 		}
@@ -937,13 +976,20 @@ func (s *appState) uploadRow(row *core.Scope, get func() uploadTask) core.Node {
 		Style: core.Style{Direction: core.Column, Gap: 4, Padding: core.Symmetric(4, 8)},
 		Children: []core.Node{
 			core.View{Style: core.Style{Direction: core.Row, AlignItems: core.AlignCenter, Gap: 8}, Children: []core.Node{
+				ui.IconOf(func() *core.SVG {
+					if get().Dir == "down" {
+						return lucide.ArrowDown()
+					}
+					return lucide.ArrowUp()
+				}, 12, func() core.Color { return colors.Muted() }),
 				ui.IconOf(func() *core.SVG { return fileIcon(extKind(get().Name))() }, colIcon, func() core.Color { return fileColor(extKind(get().Name))() }),
 				core.Text{ContentFunc: func() string { return get().Name }, MaxLines: 1,
 					Style: core.Style{Color: colors.Text(), FontSize: 13, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0)}},
 				cell(percent, 46),
 				cell(detail, 176),
+				s.uploadControls(get),
 			}},
-			core.Show{When: func() bool { st := get().State; return st == "上传中" || st == "等待" }, Then: func(cx *core.Scope) core.Node {
+			core.Show{When: func() bool { st := get().State; return st != "完成" && st != "失败" }, Then: func(cx *core.Scope) core.Node {
 				return ui.Progress{Value: func() float32 {
 					t := get()
 					if t.Total <= 0 {

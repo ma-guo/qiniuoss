@@ -21,7 +21,8 @@ type cosClient struct {
 	acc     Account
 	dbg     DebugFn
 	http    *http.Client
-	regions map[string]string // bucket -> region, learned from the list
+	regions map[string]string // bucket -> region, 从列表中学到
+	appid   string            // 腾讯云 APPID，从桶名中学到
 }
 
 func NewCosClient(a Account, dbg DebugFn) *cosClient {
@@ -138,6 +139,9 @@ func (c *cosClient) Buckets() ([]string, error) {
 		names = append(names, b.Name)
 		if b.Region != "" {
 			c.regions[b.Name] = b.Region
+		}
+		if c.appid == "" {
+			c.appid = cosAppID(b.Name)
 		}
 	}
 	c.logf("   ← %d 个空间：%v", len(names), names)
@@ -451,4 +455,20 @@ func ParseS3Time(s string) int64 {
 // 供应用测试使用。
 func COSHostFor(a Account, region string) string {
 	return NewCosClient(a, nil).serviceHost(region)
+}
+
+// ImageURL 生成带图片处理链的链接。COS 图像处理需签名，暂支持：已绑定域名
+// （域名直连 + 处理查询）；无域名时退回原生端点（公开桶可用，私有桶会 403）。
+func (c *cosClient) ImageURL(bucket, domain, key, rule string, ttl time.Duration) string {
+	if key == "" {
+		return ""
+	}
+	if domain = NormalizeDomain(domain); domain != "" {
+		return domain + "/" + key + "?" + rule
+	}
+	host := c.serviceHost(c.bucketRegion(bucket))
+	if host == "" {
+		return ""
+	}
+	return "https://" + bucket + "." + host + "/" + key + "?" + rule
 }

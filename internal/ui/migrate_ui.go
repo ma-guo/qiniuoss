@@ -35,6 +35,16 @@ func (s *appState) openMigrate(keys []string) {
 
 func hasSuffixSlash(k string) bool { return k != "" && k[len(k)-1] == '/' }
 
+// hasFile 报告 keys 中是否至少有一个文件（非目录）。
+func hasFile(keys []string) bool {
+	for _, k := range keys {
+		if !hasSuffixSlash(k) {
+			return true
+		}
+	}
+	return false
+}
+
 // loadMigrateBuckets 列出目标账户的桶。
 func (s *appState) loadMigrateBuckets() {
 	list := s.accounts.Get()
@@ -90,8 +100,13 @@ func (s *appState) runMigrate() {
 	prefix := normalizePrefix(s.migPrefix.Get())
 	del := s.migDelete.Get()
 	keys := append([]string(nil), s.migKeys...)
+	// 不删源是「复制」，删源是「迁移」，文案随之切换。
+	pendingKey, doneKey, partialKey, verb := "status.copying", "status.copied", "status.copyPartial", "复制"
+	if del {
+		pendingKey, doneKey, partialKey, verb = "status.migrating", "status.migrated", "status.migratePartial", "迁移"
+	}
 	s.showMigrate.Set(false)
-	s.setStatus(s.tf("status.migrating", len(keys)))
+	s.setStatus(s.tf(pendingKey, len(keys)))
 	go func() {
 		tmpDir, err := os.MkdirTemp("", "ossmig")
 		if err != nil {
@@ -102,19 +117,19 @@ func (s *appState) runMigrate() {
 		done, failed := 0, 0
 		for _, key := range keys {
 			if err := s.migrateOne(context.Background(), srcClient, dst, domain, srcBucket, dstBucket, prefix, key, tmpDir, del); err != nil {
-				s.dbgAsync("   ✗ 迁移 %s 失败：%v", key, err)
+				s.dbgAsync("   ✗ %s %s 失败：%v", verb, key, err)
 				failed++
 			} else {
 				done++
 			}
-			s.sc.Post(func() { s.setStatus(s.tf("status.migrating", len(keys))) })
+			s.sc.Post(func() { s.setStatus(s.tf(pendingKey, len(keys))) })
 		}
 		s.sc.Post(func() {
 			switch {
 			case failed == 0:
-				s.toast(s.tf("status.migrated", done))
+				s.toast(s.tf(doneKey, done))
 			default:
-				s.setStatus(s.tf("status.migratePartial", done, failed))
+				s.setStatus(s.tf(partialKey, done, failed))
 			}
 			s.refreshBuckets()
 		})
@@ -201,6 +216,7 @@ func (s *appState) migrateDialog(cx *core.Scope) core.Node {
 			field(s.t("label.targetPrefix"), ui.Input{Value: func() string { return s.migPrefix.Get() },
 				OnChange: func(v string) { s.migPrefix.Set(v) }, Placeholder: "backup/"}),
 			ui.Checkbox{Checked: func() bool { return s.migDelete.Get() },
+				Text:  s.t("label.migrateDelete"),
 				Label: s.t("label.migrateDelete"), OnChange: func(v bool) { s.migDelete.Set(v) }},
 		}),
 		Footer: footer(func() { s.showMigrate.Set(false) }, s.t("action.cancel"),

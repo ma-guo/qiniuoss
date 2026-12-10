@@ -909,3 +909,47 @@ func TestCatalogComplete(t *testing.T) {
 		}
 	}
 }
+
+func TestSyncStateOf(t *testing.T) {
+	cases := []struct {
+		e      syncEntry
+		byTime bool
+		want   string
+	}{
+		{syncEntry{HasLocal: true}, false, "仅本地"},
+		{syncEntry{HasRemote: true}, false, "仅远端"},
+		{syncEntry{HasLocal: true, HasRemote: true, LocalSize: 1, RemoteSize: 2}, false, "不同"},
+		{syncEntry{HasLocal: true, HasRemote: true, LocalSize: 5, RemoteSize: 5}, false, "相同"},
+		{syncEntry{HasLocal: true, HasRemote: true, LocalSize: 5, RemoteSize: 5, LocalTime: 100, RemoteTime: 200}, true, "不同"},
+		{syncEntry{HasLocal: true, HasRemote: true, LocalSize: 5, RemoteSize: 5, LocalTime: 100, RemoteTime: 101}, true, "相同"},
+	}
+	for _, c := range cases {
+		if got := syncStateOf(c.e, c.byTime); got != c.want {
+			t.Errorf("syncStateOf(%+v, byTime=%v) = %q, want %q", c.e, c.byTime, got, c.want)
+		}
+	}
+}
+
+func TestSyncFilters(t *testing.T) {
+	if !syncMatch("a/b.jpg", "", "") {
+		t.Error("no filters should match")
+	}
+	if syncMatch("a/b.jpg", "*.png", "") {
+		t.Error("include *.png should not match b.jpg")
+	}
+	if !syncMatch("a/b.jpg", "*.jpg", "") {
+		t.Error("include *.jpg should match b.jpg")
+	}
+	if syncMatch("a/b.tmp", "", "*.tmp") {
+		t.Error("exclude *.tmp should drop b.tmp")
+	}
+	if !syncMatch("a/b.tmp", "", "*.log") {
+		t.Error("exclude *.log should keep b.tmp")
+	}
+	if !hasHiddenSegment(".git/config") {
+		t.Error(".git/config is hidden")
+	}
+	if hasHiddenSegment("a/b.txt") {
+		t.Error("a/b.txt is not hidden")
+	}
+}

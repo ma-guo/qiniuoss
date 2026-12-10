@@ -148,21 +148,22 @@ func (s *appState) createBucketConfirm() {
 // --- 详情 ---
 
 func (s *appState) openBucketInfo(name string) {
+	// 先把初始状态备好，再打开：打开后只保留一次「数据到达」的更新，
+	// 避免动画期间内容被多次替换而看起来像打开了两次。
 	s.bucketInfoName.Set(name)
-	s.bkInfo.Set(bucketInfo{Name: name, Objects: -1, Size: -1})
 	s.bkInfoErr.Set("")
-	s.showBucketInfo.Set(true)
+	s.bkInfo.Set(bucketInfo{Name: name, Objects: -1, Size: -1})
+	// 延到下一帧再显示，让行菜单/右键菜单的关闭动画先结束，避免两段动画
+	// 叠加看起来像打开了两次。
+	s.sc.Post(func() { s.showBucketInfo.Set(true) })
 	ba, ok := s.bucketAdminOf()
 	if !ok {
-		s.bkInfoLoading.Set(false)
 		s.bkInfoErr.Set("当前后端不支持读取存储空间详情")
 		return
 	}
-	s.bkInfoLoading.Set(true)
 	go func() {
 		bi, err := ba.bucketInfo(name)
 		s.sc.Post(func() {
-			s.bkInfoLoading.Set(false)
 			if err != nil {
 				s.bkInfoErr.Set(err.Error())
 				return
@@ -290,6 +291,9 @@ func (s *appState) bucketCreateDialog(cx *core.Scope) core.Node {
 		Children: dialogScroll(cx, 220, []core.Node{
 			field(s.t("label.bucketName"), ui.Input{Value: func() string { return s.bkName.Get() },
 				OnChange: func(v string) { s.bkName.Set(v) }, Placeholder: "my-bucket", AutoFocus: true}),
+			core.Show{When: func() bool { return provider() == providerTencent }, Then: func(c *core.Scope) core.Node {
+				return core.Text{Content: s.t("hint.cosBucketName"), Style: ui.TypeCaption, StyleFunc: ui.Colored(ui.ColorsOf(c).Muted)}
+			}, Else: func(*core.Scope) core.Node { return core.View{} }},
 			field(s.t("label.bucketRegion"), regionSelect),
 			field(s.t("label.bucketACL"), aclSelect),
 		}),
@@ -321,11 +325,6 @@ func (s *appState) bucketInfoDialog(cx *core.Scope) core.Node {
 		return humanSize(n)
 	}
 	body := dialogScroll(cx, 200, []core.Node{
-		core.Show{When: func() bool { return s.bkInfoLoading.Get() }, Then: func(cx *core.Scope) core.Node {
-			return core.View{Style: core.Style{Direction: core.Row, Gap: 8, AlignItems: core.AlignCenter}, Children: []core.Node{
-				ui.Spinner{Size: 16}, core.Text{Content: s.t("status.loading"), Style: ui.TypeCaption, StyleFunc: ui.Colored(colors.Muted)},
-			}}
-		}, Else: func(cx *core.Scope) core.Node { return core.View{} }},
 		core.Show{When: func() bool { return s.bkInfoErr.Get() != "" }, Then: func(cx *core.Scope) core.Node {
 			return core.Text{ContentFunc: func() string { return s.bkInfoErr.Get() }, Style: ui.TypeBody, StyleFunc: ui.Colored(colors.Danger)}
 		}, Else: func(cx *core.Scope) core.Node { return core.View{} }},

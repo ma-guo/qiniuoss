@@ -21,6 +21,8 @@ func (s *appState) dialogs(cx *core.Scope) core.Node {
 		s.imageDialog(cx),
 		s.migrateDialog(cx),
 		s.shareDialog(cx),
+		s.syncDialog(cx),
+		s.featuresDialog(cx),
 		s.folderDialog(cx),
 		s.renameDialog(cx),
 		s.copyMoveDialog(cx),
