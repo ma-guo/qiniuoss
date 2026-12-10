@@ -194,8 +194,8 @@ func (s *appState) header(cx *core.Scope, isNarrow func() bool) core.Node {
 	if compact {
 		more := append([]core.Node{}, langItems...)
 		more = append(more, ui.MenuSeparator{},
-			ui.MenuItem{Text: s.t("action.transfers"), Icon: lucide.ArrowUpDown, OnSelect: func() { s.uploadPanel.Set(true) }},
-			ui.MenuItem{Text: s.t("action.debugPanel"), Icon: lucide.Bug, Checked: func() bool { return s.debugOn.Get() },
+			ui.MenuItem{Text: s.t("action.transfers"), Checked: func() bool { return false }, OnSelect: func() { s.uploadPanel.Set(true) }},
+			ui.MenuItem{Text: s.t("action.debugPanel"), Checked: func() bool { return s.debugOn.Get() },
 				OnSelect: func() { s.debugOn.Set(!s.debugOn.Get()) }})
 		settings = ui.Menu{
 			Trigger:   ui.Button{Icon: lucide.Ellipsis, Variant: ui.ButtonGhost, Label: s.t("action.more")},

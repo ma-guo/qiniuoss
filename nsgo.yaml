@@ -1,6 +1,6 @@
 name: qiniuoss
 id: com.maguo.qiniuoss
-version: 1.1.1
+version: 1.1.2
 
 # 应用图标：macOS 用 assets/AppIcon.icns，其他平台用 assets/Icon.png
 # （均为 1024 正方形；当前为青色云形 mark）。
