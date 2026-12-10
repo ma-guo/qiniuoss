@@ -143,12 +143,6 @@ func (s *appState) bucketList(cx *core.Scope) core.Node {
 							return core.Style{Hover: &core.Style{Background: ui.Alpha(c.Text(), 0.06)}, Color: c.Text()}
 						},
 						OnPress: func(core.PressEvent) { s.openBucket(name) },
-						Tooltip: core.Text{ContentFunc: func() string {
-							if note := s.bucketMetaOf(name).Note; note != "" {
-								return name + "\n" + note
-							}
-							return name
-						}},
 						Children: []core.Node{
 							ui.IconOf(lucide.Folder, 16, fileColor("dir")),
 							core.View{Style: core.Style{Direction: core.Column, FlexGrow: 1, FlexShrink: 1, MinWidth: core.Pt(0), Gap: 1}, Children: []core.Node{
