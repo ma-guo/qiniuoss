@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "智能分层"
 "storage.mazStandard": "多可用区标准"
 "storage.mazInfrequent": "多可用区低频"
+"dialog.confirmDeleteAccount": "确认删除账户"
+"dialog.deleteAccountDesc": "将删除账户「%s」，此操作不可撤销。"

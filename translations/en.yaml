@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "Intelligent Tiering"
 "storage.mazStandard": "Multi-AZ Standard"
 "storage.mazInfrequent": "Multi-AZ Infrequent"
+"dialog.confirmDeleteAccount": "Delete account"
+"dialog.deleteAccountDesc": "Delete account \"%s\"? This cannot be undone."

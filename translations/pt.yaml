@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "Camadas inteligentes"
 "storage.mazStandard": "Padrão multi-AZ"
 "storage.mazInfrequent": "Pouco frequente multi-AZ"
+"dialog.confirmDeleteAccount": "Excluir conta"
+"dialog.deleteAccountDesc": "Excluir a conta \"%s\"? Irreversível."

@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "Inteligentne warstwowanie"
 "storage.mazStandard": "Standard multi-AZ"
 "storage.mazInfrequent": "Rzadki multi-AZ"
+"dialog.confirmDeleteAccount": "Usuń konto"
+"dialog.deleteAccountDesc": "Usunąć konto „%s”? Nieodwracalne."

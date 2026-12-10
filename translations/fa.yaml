@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "لایه‌بندی هوشمند"
 "storage.mazStandard": "استاندارد چندمنطقه‌ای"
 "storage.mazInfrequent": "کم‌تکرار چندمنطقه‌ای"
+"dialog.confirmDeleteAccount": "حذف حساب"
+"dialog.deleteAccountDesc": "حساب «%s» حذف شود؟ بازگشت‌ناپذیر است."

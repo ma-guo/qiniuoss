@@ -12,6 +12,7 @@ import (
 func (s *appState) dialogs(cx *core.Scope) core.Node {
 	return core.View{Children: []core.Node{
 		s.accountsDialog(cx),
+		s.deleteAccountDialog(cx),
 		s.folderDialog(cx),
 		s.renameDialog(cx),
 		s.copyMoveDialog(cx),
@@ -79,7 +80,7 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 								core.Text{Content: s.t(providerLabel(a.Provider)), Style: ui.TypeCaption, StyleFunc: ui.Colored(ui.ColorsOf(row).Muted)},
 								core.Text{Content: maskKey(a.AK), Style: ui.TypeCaption, StyleFunc: ui.Colored(ui.ColorsOf(row).Muted)},
 								ui.Button{Text: s.t("action.use"), Variant: ui.ButtonOutline, OnPress: func() { s.switchAccount(i); s.loadAccountEditor(i) }},
-								ui.IconButton{Icon: lucide.Trash, Label: s.t("action.delete"), OnPress: func() { s.deleteAccount(i) }},
+								ui.IconButton{Icon: lucide.Trash, Label: s.t("action.delete"), OnPress: func() { s.requestDeleteAccount(i) }},
 							}}
 					},
 				),
@@ -146,6 +147,21 @@ func (s *appState) accountsDialog(cx *core.Scope) core.Node {
 			}},
 		},
 		Footer: footer(close, s.t("action.close"), ui.Button{Text: s.t("action.save"), Icon: lucide.Save, Variant: ui.ButtonPrimary, OnPress: func() { s.saveAccountEditor() }}),
+	}
+}
+
+// deleteAccountDialog asks for confirmation before deleting an account.
+func (s *appState) deleteAccountDialog(cx *core.Scope) core.Node {
+	open, onChange := bind(s.showDeleteAccount)
+	return ui.Dialog{
+		Style: dialogKeyboardStyle(),
+		Open:  open, OnOpenChange: onChange, Title: s.t("dialog.confirmDeleteAccount"),
+		DescriptionFunc: func() string {
+			return s.tf("dialog.deleteAccountDesc", s.accountNameAt(s.accDeleteIdx.Get()))
+		},
+		Role: core.RoleAlertDialog,
+		Footer: footer(func() { s.accDeleteIdx.Set(-1); s.showDeleteAccount.Set(false) }, s.t("action.cancel"),
+			ui.Button{Text: s.t("action.delete"), Icon: lucide.Trash, Variant: ui.ButtonDanger, OnPress: func() { s.confirmDeleteAccount() }}),
 	}
 }
 

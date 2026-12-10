@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "Интеллектуальное хранение"
 "storage.mazStandard": "Мульти-AZ стандартный"
 "storage.mazInfrequent": "Мульти-AZ редкий"
+"dialog.confirmDeleteAccount": "Удалить аккаунт"
+"dialog.deleteAccountDesc": "Удалить аккаунт «%s»? Необратимо."

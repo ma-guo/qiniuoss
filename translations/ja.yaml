@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "インテリジェント階層"
 "storage.mazStandard": "マルチAZ標準"
 "storage.mazInfrequent": "マルチAZ低頻度"
+"dialog.confirmDeleteAccount": "アカウントの削除"
+"dialog.deleteAccountDesc": "アカウント「%s」を削除します。元に戻せません。"

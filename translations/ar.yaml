@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "التخزين الذكي متعدد الطبقات"
 "storage.mazStandard": "قياسي متعدد المناطق"
 "storage.mazInfrequent": "منخفض التكرار متعدد المناطق"
+"dialog.confirmDeleteAccount": "حذف الحساب"
+"dialog.deleteAccountDesc": "حذف الحساب «%s»؟ لا يمكن التراجع."

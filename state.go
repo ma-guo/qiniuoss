@@ -284,15 +284,17 @@ type appState struct {
 
 	tab *core.Signal[string]
 
-	showAccounts *core.Signal[bool]
-	showFolder   *core.Signal[bool]
-	showRename   *core.Signal[bool]
-	showCopyMove *core.Signal[bool]
-	showPreview  *core.Signal[bool]
-	showDetails  *core.Signal[bool]
-	showS3       *core.Signal[bool]
-	showDelete   *core.Signal[bool]
-	showDownload *core.Signal[bool]
+	showAccounts      *core.Signal[bool]
+	showFolder        *core.Signal[bool]
+	showRename        *core.Signal[bool]
+	showCopyMove      *core.Signal[bool]
+	showPreview       *core.Signal[bool]
+	showDetails       *core.Signal[bool]
+	showS3            *core.Signal[bool]
+	showDelete        *core.Signal[bool]
+	showDeleteAccount *core.Signal[bool]
+	accDeleteIdx      *core.Signal[int]
+	showDownload      *core.Signal[bool]
 
 	pendingDelete   []string
 	pendingTransfer []string
@@ -341,65 +343,67 @@ type appState struct {
 
 func newState(cx *core.Scope) *appState {
 	s := &appState{
-		sc:             cx,
-		st:             cx.Storage(),
-		active:         core.NewSignal(cx, -1),
-		buckets:        core.NewSignalFunc(cx, []string(nil), nil),
-		bucket:         core.NewSignal(cx, ""),
-		prefix:         core.NewSignal(cx, ""),
-		objects:        core.NewSignalFunc(cx, []object(nil), nil),
-		marker:         core.NewSignal(cx, ""),
-		hasNext:        core.NewSignal(cx, false),
-		loading:        core.NewSignal(cx, false),
-		loadingMore:    core.NewSignal(cx, false),
-		status:         core.NewSignal(cx, ""),
-		errMsg:         core.NewSignal(cx, ""),
-		filter:         core.NewSignal(cx, ""),
-		selected:       core.NewSignalFunc(cx, map[string]bool{}, nil),
-		cursor:         core.NewSignal(cx, ""),
-		showSidebar:    core.NewSignal(cx, false),
-		lang:           core.NewSignal(cx, normalizeLang(cx.Env().Language())),
-		langPref:       core.NewSignal(cx, ""),
-		debugOn:        core.NewSignal(cx, false),
-		debugLog:       core.NewSignalFunc(cx, []debugEntry(nil), nil),
-		tab:            core.NewSignal(cx, "browse"),
-		showAccounts:   core.NewSignal(cx, false),
-		showFolder:     core.NewSignal(cx, false),
-		showRename:     core.NewSignal(cx, false),
-		showCopyMove:   core.NewSignal(cx, false),
-		showPreview:    core.NewSignal(cx, false),
-		showDetails:    core.NewSignal(cx, false),
-		showS3:         core.NewSignal(cx, false),
-		showDelete:     core.NewSignal(cx, false),
-		showDownload:   core.NewSignal(cx, false),
-		editIdx:        core.NewSignal(cx, -1),
-		accProvider:    core.NewSignal(cx, providerQiniu),
-		accName:        core.NewSignal(cx, ""),
-		accAK:          core.NewSignal(cx, ""),
-		accSK:          core.NewSignal(cx, ""),
-		accRegion:      core.NewSignal(cx, ""),
-		accEndpoint:    core.NewSignal(cx, ""),
-		accS3AK:        core.NewSignal(cx, ""),
-		accS3SK:        core.NewSignal(cx, ""),
-		regionFetched:  core.NewSignalFunc(cx, map[string][]string{}, nil),
-		target:         core.NewSignal(cx, object{}),
-		renameValue:    core.NewSignal(cx, ""),
-		copyIsMove:     core.NewSignal(cx, false),
-		copyBucket:     core.NewSignal(cx, ""),
-		copyPrefix:     core.NewSignal(cx, ""),
-		dirRoots:       core.NewSignalFunc(cx, []string(nil), nil),
-		dirCache:       core.NewSignalFunc(cx, map[string][]string{}, nil),
-		dirExpanded:    core.NewSignalFunc(cx, map[string]bool{}, nil),
-		dirSel:         ui.NewSelection(cx, false),
-		previewText:    core.NewSignal(cx, ""),
-		previewPath:    core.NewSignal(cx, ""),
-		previewURL:     core.NewSignal(cx, ""),
-		previewLoading: core.NewSignal(cx, false),
-		previewErr:     core.NewSignal(cx, ""),
-		folderName:     core.NewSignal(cx, ""),
-		uploads:        core.NewSignalFunc(cx, []uploadTask(nil), nil),
-		uploadPanel:    core.NewSignal(cx, true),
-		search:         newSearchState(cx),
+		sc:                cx,
+		st:                cx.Storage(),
+		active:            core.NewSignal(cx, -1),
+		buckets:           core.NewSignalFunc(cx, []string(nil), nil),
+		bucket:            core.NewSignal(cx, ""),
+		prefix:            core.NewSignal(cx, ""),
+		objects:           core.NewSignalFunc(cx, []object(nil), nil),
+		marker:            core.NewSignal(cx, ""),
+		hasNext:           core.NewSignal(cx, false),
+		loading:           core.NewSignal(cx, false),
+		loadingMore:       core.NewSignal(cx, false),
+		status:            core.NewSignal(cx, ""),
+		errMsg:            core.NewSignal(cx, ""),
+		filter:            core.NewSignal(cx, ""),
+		selected:          core.NewSignalFunc(cx, map[string]bool{}, nil),
+		cursor:            core.NewSignal(cx, ""),
+		showSidebar:       core.NewSignal(cx, false),
+		lang:              core.NewSignal(cx, normalizeLang(cx.Env().Language())),
+		langPref:          core.NewSignal(cx, ""),
+		debugOn:           core.NewSignal(cx, false),
+		debugLog:          core.NewSignalFunc(cx, []debugEntry(nil), nil),
+		tab:               core.NewSignal(cx, "browse"),
+		showAccounts:      core.NewSignal(cx, false),
+		showFolder:        core.NewSignal(cx, false),
+		showRename:        core.NewSignal(cx, false),
+		showCopyMove:      core.NewSignal(cx, false),
+		showPreview:       core.NewSignal(cx, false),
+		showDetails:       core.NewSignal(cx, false),
+		showS3:            core.NewSignal(cx, false),
+		showDelete:        core.NewSignal(cx, false),
+		showDeleteAccount: core.NewSignal(cx, false),
+		accDeleteIdx:      core.NewSignal(cx, -1),
+		showDownload:      core.NewSignal(cx, false),
+		editIdx:           core.NewSignal(cx, -1),
+		accProvider:       core.NewSignal(cx, providerQiniu),
+		accName:           core.NewSignal(cx, ""),
+		accAK:             core.NewSignal(cx, ""),
+		accSK:             core.NewSignal(cx, ""),
+		accRegion:         core.NewSignal(cx, ""),
+		accEndpoint:       core.NewSignal(cx, ""),
+		accS3AK:           core.NewSignal(cx, ""),
+		accS3SK:           core.NewSignal(cx, ""),
+		regionFetched:     core.NewSignalFunc(cx, map[string][]string{}, nil),
+		target:            core.NewSignal(cx, object{}),
+		renameValue:       core.NewSignal(cx, ""),
+		copyIsMove:        core.NewSignal(cx, false),
+		copyBucket:        core.NewSignal(cx, ""),
+		copyPrefix:        core.NewSignal(cx, ""),
+		dirRoots:          core.NewSignalFunc(cx, []string(nil), nil),
+		dirCache:          core.NewSignalFunc(cx, map[string][]string{}, nil),
+		dirExpanded:       core.NewSignalFunc(cx, map[string]bool{}, nil),
+		dirSel:            ui.NewSelection(cx, false),
+		previewText:       core.NewSignal(cx, ""),
+		previewPath:       core.NewSignal(cx, ""),
+		previewURL:        core.NewSignal(cx, ""),
+		previewLoading:    core.NewSignal(cx, false),
+		previewErr:        core.NewSignal(cx, ""),
+		folderName:        core.NewSignal(cx, ""),
+		uploads:           core.NewSignalFunc(cx, []uploadTask(nil), nil),
+		uploadPanel:       core.NewSignal(cx, true),
+		search:            newSearchState(cx),
 	}
 	s.loadStored()
 	if pref, ok := s.st.GetItem("qiniu.lang"); ok && pref != "" {

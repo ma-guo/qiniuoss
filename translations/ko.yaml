@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "지능형 티어링"
 "storage.mazStandard": "다중 AZ 표준"
 "storage.mazInfrequent": "다중 AZ 저빈도"
+"dialog.confirmDeleteAccount": "계정 삭제"
+"dialog.deleteAccountDesc": "계정 \"%s\"을(를) 삭제합니다. 되돌릴 수 없습니다."

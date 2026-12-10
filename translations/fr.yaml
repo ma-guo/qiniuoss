@@ -144,3 +144,5 @@
 "storage.intelligentTiering": "Classement intelligent"
 "storage.mazStandard": "Standard multi-AZ"
 "storage.mazInfrequent": "Peu fréquent multi-AZ"
+"dialog.confirmDeleteAccount": "Supprimer le compte"
+"dialog.deleteAccountDesc": "Supprimer le compte « %s » ? Irréversible."

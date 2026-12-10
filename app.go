@@ -384,6 +384,32 @@ func (s *appState) saveAccountEditor() {
 	s.refreshBuckets()
 }
 
+// accountNameAt is the display name of account i, or its index-derived
+// default.
+func (s *appState) accountNameAt(i int) string {
+	list := s.accounts.Get()
+	if i < 0 || i >= len(list) {
+		return ""
+	}
+	if name := list[i].Name; name != "" {
+		return name
+	}
+	return s.tf("account.name", i+1)
+}
+
+// requestDeleteAccount asks for confirmation before deleting account i.
+func (s *appState) requestDeleteAccount(i int) {
+	s.accDeleteIdx.Set(i)
+	s.showDeleteAccount.Set(true)
+}
+
+// confirmDeleteAccount deletes the account the confirmation dialog names.
+func (s *appState) confirmDeleteAccount() {
+	i := s.accDeleteIdx.GetUntracked()
+	s.showDeleteAccount.Set(false)
+	s.deleteAccount(i)
+}
+
 func (s *appState) deleteAccount(i int) {
 	list := s.accounts.Get()
 	if i < 0 || i >= len(list) {
