@@ -90,6 +90,17 @@ nsgo build -target macos_arm64 -output dist
 
 Windows / Linux / iOS / Android / Web / TUI 等目标同理，`-target` 传入对应名称。
 
+也可以用仓库自带的 `Makefile`（`make` 或 `make help` 查看全部命令）：
+
+```shell
+make dev        # 开发运行（热重载）
+make check      # 格式检查 + go vet + 单元测试
+make build      # 构建 macOS 运行包（默认 macos_arm64，可用 TARGET=... 覆盖）
+make run        # 构建并打开 .app
+make i18n       # 由 locales/*.yaml 重新生成 locales/catalog_gen.go
+make clean      # 清理 dist/
+```
+
 ---
 
 ## 使用说明
@@ -134,6 +145,7 @@ sudo xattr -r -d com.apple.quarantine /Applications/qiniuoss.app
 ├── i18n.go          # 多语言加载与翻译（源语言 zh，回退链）
 ├── translations/    # 每种语言一个 YAML 文件（en.yaml、ja.yaml…，key 为英文语义）
 ├── nsgo.yaml        # 应用名 / id / 目标平台（id: com.maguo.qiniuoss）
+├── Makefile         # 常用命令（build / dev / test / i18n / clean…）
 └── assets/          # 应用图标（Icon.png / AppIcon.icns）
 ```
 
